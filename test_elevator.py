@@ -99,6 +99,9 @@ PLAN_TIMEOUT = 300                   # giây tối đa cho mỗi plan
 LOCALIZE_TIMEOUT = 45                # giây chờ định vị
 POLL = 0.3
 TOKEN_REFRESH_MIN = 20               # chủ động đăng nhập lại sau mỗi N phút (0 = tắt)
+NET_RETRY_SECONDS = 60               # lỗi mạng (WiFi rớt ở thang máy…) → thử gửi lại trong tối đa N giây
+NET_RETRY_WAIT = 2                   # giây nghỉ giữa 2 lần thử lại
+RUNNING_IDLE_CONFIRM = 2             # số lần liên tiếp đọc "không chạy" mới coi là plan kết thúc
 # =====================================================================
 
 INFO = {
@@ -169,13 +172,32 @@ class Robot:
     def _expired(j):
         return j.get("code") == 503 or "TOKEN" in str(j.get("message", "")).upper()
 
+    def _send(self, method, path, **kw):
+        """Gửi request, tự thử lại khi lỗi mạng trong tối đa NET_RETRY_SECONDS giây.
+        GET thử lại với mọi lỗi mạng. POST/PUT chỉ thử lại khi chắc chắn request CHƯA tới robot
+        (không kết nối được), tránh gửi trùng lệnh như planIssued."""
+        t0 = time.time()
+        n = 0
+        while True:
+            n += 1
+            try:
+                return self.s.request(method, self.base + path, timeout=self.timeout, **kw)
+            except requests.RequestException as e:
+                not_sent = isinstance(e, requests.ConnectionError) and not isinstance(e, requests.ReadTimeout)
+                retryable = method == "GET" or not_sent
+                if not retryable or time.time() - t0 + NET_RETRY_WAIT > NET_RETRY_SECONDS:
+                    raise
+                log("  Lỗi mạng %s %s (lần %d): %s → thử lại sau %ss"
+                    % (method, path, n, e.__class__.__name__, NET_RETRY_WAIT))
+                time.sleep(NET_RETRY_WAIT)
+
     def _call(self, method, path, **kw):
         # chủ động làm mới token trước khi hết hạn
         if TOKEN_REFRESH_MIN and time.time() - self._login_at > TOKEN_REFRESH_MIN * 60:
             log("  Token đã dùng %d phút → đăng nhập lại" % TOKEN_REFRESH_MIN)
             self.login()
         for attempt in (1, 2):
-            r = self.s.request(method, self.base + path, timeout=self.timeout, **kw)
+            r = self._send(method, path, **kw)
             if r.headers.get("x-token"):                 # server cấp token mới kèm response
                 self.s.headers["x-token"] = r.headers["x-token"]
                 self._login_at = time.time()
@@ -233,10 +255,22 @@ class Robot:
         return [p for p in (j.get("data") or []) if p.get("pointType") == 1024] if j.get("code") == 200 else []
 
     def running(self):
-        return self.get("/map/plan/path/running").get("data")
+        """True/False = đang/không chạy plan; None = không đọc được (lỗi API) → chưa biết."""
+        j = self.get("/map/plan/path/running")
+        if j.get("code") != 200:
+            return None
+        return bool(j.get("data"))
 
     def quit_no_return(self):
         return self.get("/task/quit", autoReturn="false")
+
+    def safe_quit(self):
+        """quit(autoReturn=false) khi đang thoát vì lỗi – không được ném lỗi tiếp."""
+        try:
+            r = self.quit_no_return()
+            log("quit(autoReturn=false) → code %s" % r.get("code"))
+        except Exception as e:
+            log("✘ Không gửi được quit (%s) – hủy nhiệm vụ trên web / bấm EMG!" % e)
 
     def pause(self):
         return self.get("/task/action", type=1)
@@ -268,8 +302,16 @@ class Robot:
 
         t0, was_running, reason = time.time(), False, None
         returning_seen = False
+        idle_count, unknown_logged = 0, False
         while time.time() - t0 < PLAN_TIMEOUT:
             run = self.running()
+            if run is None:
+                if not unknown_logged:
+                    log("  ⚠ Không đọc được trạng thái chạy plan – tiếp tục theo dõi log robot")
+                    unknown_logged = True
+            else:
+                unknown_logged = False
+                idle_count = 0 if run else idle_count + 1
             if run and not was_running:
                 log("  Robot đang chạy %s…" % name)
             was_running = was_running or bool(run)
@@ -283,7 +325,8 @@ class Robot:
                     raise StepError("Sự cố khi chạy %s: [%s] %s" % (name, m.get("code"), m.get("message")))
             if reason:
                 break
-            if was_running and not run:
+            # chỉ coi là kết thúc khi ĐỌC ĐƯỢC "không chạy" vài lần liên tiếp (run=None không tính)
+            if was_running and idle_count >= RUNNING_IDLE_CONFIRM:
                 reason = "plan kết thúc"
                 break
             time.sleep(POLL)
@@ -346,17 +389,29 @@ class Robot:
             log("  robotMap (lần 2) → code %s, data=%s" % (r.get("code"), r.get("data")))
         if r.get("code") != 200:
             raise StepError("Không đổi được bản đồ: %s" % (r.get("generalMessage") or r.get("message")))
-        end, switched, auto_started = time.time() + 15, False, False
+        end, switched, auto_started, result = time.time() + 15, False, False, None
         while time.time() < end and not switched:
+            # Giữ lại cả 3001/3003 – robot có thể định vị xong ngay trong lúc chờ đổi map
             for m in self.new_messages():
-                if m.get("code") == 3005:
-                    auto_started = True
+                c = m.get("code")
+                if c == 3005:
+                    auto_started, result = True, None      # lượt định vị mới → bỏ kết quả trước đó
+                elif c == 3001:
+                    result = True
+                elif c == 3003:
+                    result = False
             switched = self.current_map() == map_id
             if not switched:
                 time.sleep(0.5)
         if not switched:
             raise StepError("Hết 15s mà robot chưa chuyển sang bản đồ %s" % map_id)
         log("  ✔ Robot đã dùng bản đồ mới")
+        if result is True:
+            log("  ✔ Robot tự định vị thành công sau khi đổi map → bỏ qua initPoint")
+            return True
+        if result is False:
+            log("  Lượt tự định vị thất bại → script sẽ đặt vị trí")
+            return False
 
         # Robot TỰ chạy 1 lượt định vị (~30s) ngay khi đổi map → phải chờ xong,
         # nếu không initPoint của script gửi chen vào sẽ bị bỏ qua.
@@ -379,25 +434,44 @@ class Robot:
             log("  Lượt tự định vị chưa báo kết quả – vẫn tiếp tục")
         return False
 
+    @staticmethod
+    def _localize_result(msgs):
+        """Kết quả định vị trong 1 loạt log (cũ → mới): True 3001, False 3003, None chưa có."""
+        res = None
+        for m in msgs:
+            c = m.get("code")
+            if c in (3009, 3012):
+                raise StepError("Robot từ chối định vị: %s" % m.get("message"))
+            if c == 3005:
+                res = None                     # một lượt định vị mới bắt đầu
+            elif c == 3001:
+                res = True
+            elif c == 3003:
+                res = False
+        return res
+
+    LATE = "late"   # _try_localize: 3001 tới muộn của lượt định vị TRƯỚC – robot đã định vị, không gửi initPoint
+
     def _try_localize(self, x, y, yaw_deg, quat, label):
+        # Đọc hết log còn tồn trước khi gửi, để kết quả muộn của lượt trước không bị tính cho lượt này.
+        stale = self._localize_result(self.new_messages())
+        if stale is True:
+            log("  ⚠ 3001 của lượt định vị trước tới muộn → robot ĐÃ định vị, không gửi initPoint %s" % label)
+            return self.LATE
+        if stale is False:
+            log("  (bỏ qua 3003 tới muộn của lượt định vị trước)")
         body = {"position": {"x": round(x, 4), "y": round(y, 4), "z": 0}, "orientation": quat or yaw_to_quat(yaw_deg)}
         r = self.post("/robot/initPoint", body)
         log("  initPoint %s (x=%.2f, y=%.2f, hướng=%.0f°) → code %s, data=%s"
             % (label, x, y, yaw_deg, r.get("code"), r.get("data")))
         if r.get("code") != 200 or r.get("data") is False:
-            for m in self.new_messages():
-                if m.get("code") in (3009, 3012):
-                    raise StepError("Robot từ chối định vị: %s" % m.get("message"))
+            self._localize_result(self.new_messages())     # chỉ để bắt 3009/3012
             return False
         end = time.time() + LOCALIZE_TIMEOUT
         while time.time() < end:
-            for m in self.new_messages():
-                if m.get("code") == 3001:
-                    return True
-                if m.get("code") == 3003:
-                    return False
-                if m.get("code") in (3009, 3012):
-                    raise StepError("Robot từ chối định vị: %s" % m.get("message"))
+            res = self._localize_result(self.new_messages())
+            if res is not None:
+                return res
             time.sleep(POLL)
         log("  hết %ss chưa có kết quả định vị" % LOCALIZE_TIMEOUT)
         return False
@@ -406,24 +480,41 @@ class Robot:
         if SETTLE_BEFORE_LOCALIZE:
             log("  Chờ robot đứng yên %ss" % SETTLE_BEFORE_LOCALIZE)
             time.sleep(SETTLE_BEFORE_LOCALIZE)
+        # lượt trước đó: ban đầu là lượt robot tự định vị sau khi đổi map
+        prev = ("lượt tự định vị sau khi đổi map", None)
+
+        def success(label, offset):
+            log("  ✔ Định vị thành công ở %s" % label)
+            if offset:
+                log("  ⚠ Vị trí đúng lệch so với điểm cấu hình: dx=%+.2f dy=%+.2f hướng%+d°. "
+                    "Nên chỉnh lại điểm/plan cho khớp." % offset)
+
         for i, (dx, dy, dyaw) in enumerate(LOCALIZE_CANDIDATES, 1):
             exact = (dx, dy, dyaw) == (0, 0, 0)
             yaw = (yaw_deg + dyaw + 180) % 360 - 180
             label = "lần %d/%d%s" % (i, len(LOCALIZE_CANDIDATES),
                                      "" if exact else " [lệch dx=%+.2f dy=%+.2f hướng%+d°]" % (dx, dy, dyaw))
-            if self._try_localize(x + dx, y + dy, yaw, quat if exact else None, label):
-                log("  ✔ Định vị thành công ở %s" % label)
-                if not exact:
-                    log("  ⚠ Vị trí đúng lệch so với điểm cấu hình: dx=%+.2f dy=%+.2f hướng%+d°. "
-                        "Nên chỉnh lại điểm/plan cho khớp." % (dx, dy, dyaw))
-                return
+            res = self._try_localize(x + dx, y + dy, yaw, quat if exact else None, label)
+            if res == self.LATE:
+                return success(prev[0] + " (kết quả tới muộn)", prev[1])
+            if res:
+                return success(label, None if exact else (dx, dy, dyaw))
+            prev = (label, None if exact else (dx, dy, dyaw))
             time.sleep(2)
         if LOCALIZE_TRY_ORIGIN:
             label = "gốc bản đồ (0,0,0) – giống nút định vị trên web"
-            if self._try_localize(0, 0, 0, {"x": 0, "y": 0, "z": 0, "w": 1}, label):
+            res = self._try_localize(0, 0, 0, {"x": 0, "y": 0, "z": 0, "w": 1}, label)
+            if res == self.LATE:
+                return success(prev[0] + " (kết quả tới muộn)", prev[1])
+            if res:
                 log("  ✔ Định vị thành công ở %s" % label)
                 log("  ⚠ Robot đang ở gốc bản đồ – điểm cấu hình trong script không khớp thực tế.")
                 return
+            prev = (label, None)
+        # 3001 của lần thử cuối có thể tới sau khi hết giờ
+        time.sleep(2)
+        if self._localize_result(self.new_messages()) is True:
+            return success(prev[0] + " (kết quả tới muộn)", prev[1])
         raise StepError("Định vị thất bại sau %d vị trí thử" % (len(LOCALIZE_CANDIDATES) + bool(LOCALIZE_TRY_ORIGIN)))
 
 def pose_from_point(p, source):
@@ -653,12 +744,17 @@ def main():
         log("=== HOÀN THÀNH toàn bộ lộ trình ===")
     except StepError as e:
         log("✘ Dừng ở bước %s: %s" % (rb.current_step, e))
-        rb.quit_no_return()
+        rb.safe_quit()
         sys.exit(1)
     except KeyboardInterrupt:
         log("Ctrl+C ở bước %s → quit(autoReturn=false)" % rb.current_step)
-        rb.quit_no_return()
+        rb.safe_quit()
         sys.exit(130)
+    except (Exception, SystemExit) as e:
+        # mất mạng quá lâu, đăng nhập lại thất bại, EOFError ở input()… → vẫn phải dừng robot
+        log("✘ Lỗi ở bước %s: %s: %s → quit(autoReturn=false)" % (rb.current_step, e.__class__.__name__, e))
+        rb.safe_quit()
+        sys.exit(1)
 
 
 if __name__ == "__main__":
