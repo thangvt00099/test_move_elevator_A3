@@ -1,0 +1,134 @@
+# ESP32 robot A3 – điều khiển robot đi thang máy
+
+Firmware C++ (ESP-IDF 6.1, PlatformIO) cho board **Robot_H2_Camera_AI_V2.0** (ESP32-WROOM + LoRa RA-02 + Ethernet DP83848).
+Một firmware làm cả ba việc:
+
+```
+ESP32 ──Ethernet (hoặc WiFi robot khi thử)──▶ API robot :29876     (RobotApi)
+ESP32 ──LoRa 433 MHz──▶ module A trong cabin thang máy             (Lift)
+ESP32: điều phối chuyến tầng A → tầng B                            (Trip)
+```
+
+Logic chuyến đi lấy từ `test_elevator.py` (đã chạy thật). API robot xem `../API_du_an.md`, giao thức LoRa theo tài liệu *1.6 Robot A3 – Module gọi thang máy*.
+
+## Cấu trúc
+
+| File | Việc |
+|---|---|
+| `src/config.h` | **Mọi cấu hình**: chọn Ethernet/WiFi, IP robot, tài khoản, lift_id, bảng tầng ↔ bản đồ ↔ plan, chân GPIO |
+| `src/Net.cpp` | Ethernet DP83848 (RMII, MDC IO5, MDIO IO18, clock IO0/IO17) hoặc WiFi phát của robot |
+| `src/RobotApi.cpp` | Đăng nhập/token, GET/POST/PUT, đọc log robot, `planIssued`, `quit`, đổi bản đồ, `initPoint` |
+| `src/Lift.cpp` | Driver SX1278 + giao thức module A: gói 8 byte, sid, gửi lại 3 lần, trạng thái/lỗi thang, giữ cửa |
+| `src/Trip.cpp` | Máy trạng thái 1 chuyến, xử lý lỗi |
+| `src/Console.cpp` | Lệnh gõ qua Serial Monitor |
+
+## Luồng 1 chuyến (`trip <src> <dst>`)
+
+| Bước | Thang (LoRa) | Robot (API) |
+|---|---|---|
+| 0 | ping | đăng nhập, kiểm tra robot không chạy plan |
+| 1 | gọi tầng src → chờ *tầng src, đứng yên, cửa MỞ* → bắt đầu giữ cửa | |
+| 2 | giữ cửa (gửi mở cửa mỗi 5 s) | `planIssued` EL_IN → chờ 4040 → `quit` tới khi 5004 |
+| 3 | thôi giữ, đóng cửa, gọi tầng dst → chờ *tầng dst, cửa MỞ* → giữ cửa | |
+| 4 | giữ cửa | `PUT robotMap` → chờ tự định vị, không được thì `initPoint` (thử 8 vị trí) |
+| 5 | giữ cửa | `planIssued` EL_OUT → chờ 4040 → `quit` tới khi 5004 |
+| 6 | thôi giữ, đóng cửa | |
+
+Lỗi ở bất kỳ bước nào:
+- Lỗi gồm: thang TIMEOUT hoặc từ chối, SE3-01/02/03, AE1-01, AE3-04/05/06, mất tín hiệu thang > 10 s, robot 6001/3003/5020, hết giờ.
+- ESP32 gửi `quit(autoReturn=false)` để dừng robot.
+- Nếu lỗi xảy ra **lúc robot đang đi qua cửa** (bước 2 hoặc 5), ESP32 **vẫn giữ cửa mở**. Người vận hành kiểm tra robot rồi gõ `release`.
+
+## Cần điền trước khi chạy chuyến
+
+Trước khi biên dịch, chép `src/secrets.example.h` thành `src/secrets.h` rồi điền tên/mật khẩu WiFi và mật khẩu robot (`secrets.h` không đưa lên git).
+
+Trong `src/config.h`:
+
+1. `lift_floor` của từng bản đồ trong `FLOORS[]`: số tầng gửi cho thang. Đang để `FLOOR_UNSET`, nên `trip` bị chặn.
+
+   `FLOORS[]` ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"Building 12A", 13, "EL_IN", "EL_OUT", x, y, yaw}`. Firmware tự tra `mapId`/`planId` khi khởi động (lệnh `floors`) và trước mỗi chuyến. Vẽ lại bản đồ hay plan mà giữ nguyên tên thì không phải sửa gì. Nếu tên sai, log sẽ in danh sách tên robot đang có.
+2. `LIFT_ID`: lift_id của module A. Đang để 1 theo ví dụ trong tài liệu, cần hỏi lại bên thang máy.
+3. Khi chuyển sang Ethernet:
+   - `ROBOT_LINK_ETHERNET 1`;
+   - `ROBOT_HOST` = IP robot trên cổng LAN;
+   - `ETH_USE_DHCP` hoặc IP tĩnh;
+   - `ETH_CLOCK_FROM_OSC` = 1 nếu board lắp R2, 0 nếu lắp R1.
+
+   **Board hiện tại (21/12/2026) chạy được với `ETH_CLOCK_FROM_OSC 0`** (ESP32 phát xung trên IO17, tức board lắp R1); robot ở `192.168.1.102`, ESP32 IP tĩnh `192.168.1.50`.
+
+   **Nên lắp R2.** Lắp R1 (ESP32 tự phát xung 50 MHz) thì Ethernet không ổn định khi bật WiFi cùng lúc (errata ESP32). Sau này WiFi còn dùng để nối Router.
+
+Vị trí định vị trong cabin (`x`, `y`, `yaw`) đã điền sẵn theo `test_elevator.py`.
+
+## Nạp và xem log
+
+Cắm cáp Type-C (cổng nạp qua chip CP2102), rồi chạy:
+
+```bash
+cd ~/A3_Cleaning/esp32_a3_idf
+```
+
+```bash
+pio run -t upload -t monitor
+```
+
+- Không thấy cổng `/dev/ttyUSB0`: đổi sang cáp có truyền dữ liệu.
+- Báo `Failed to connect`: giữ nút BOOT, bấm EN rồi thả BOOT, sau đó nạp lại.
+
+## Thử từng phần (nên làm theo thứ tự)
+
+| # | Làm | Gõ | Đạt khi |
+|---|---|---|---|
+| 1 | Để `ROBOT_LINK_ETHERNET 0`, robot bật WiFi | `status` | Có IP, "Đăng nhập robot OK", đúng tên bản đồ |
+| 2 | Chạy 1 plan trên web robot | (tự in) | Thấy `robot [4040] …`, `[5012] …` |
+| 3 | Bật module A trong thang | `status` | "Thang 1: tầng …, cửa …", RSSI |
+| 4 | | `ping` | `ping → OK` |
+| 5 | Có người đứng ở thang | `call <tầng>`, `open`, `close` | Thang chạy đúng, trả OK |
+| 6 | Đứng trong cabin, cửa đóng | `status`, `ping` | Vẫn nghe được thang (sóng xuyên được cabin) |
+| 7 | Điền `lift_floor`, có người trông | `trip 0 1` | In `✔ CHUYẾN XONG` |
+| 8 | Cắm Ethernet, `ROBOT_LINK_ETHERNET 1`, nạp lại | `status` | "Ethernet: đã có link", có IP, đăng nhập OK |
+
+## Lệnh Serial
+
+```
+status | floors (kiểm tra tên bản đồ/plan) | trip <src> <dst> | stop | release | hold
+ping | call <tầng> | open | close | clear          (thang)
+maps | plans [bản đồ] | switch <bản đồ> | locate [x y °] | run <plan>   (robot, gọi API thủ công)
+quit | charge | login | log on|off                                     (robot)
+reboot | help
+```
+
+### Gọi API robot thủ công
+
+| Lệnh | API | Robot di chuyển? |
+|---|---|---|
+| `maps` | `GET /map/maps`, `GET /map/robotMap` | Không |
+| `plans` / `plans Building A10_1` | `GET /map/plans` | Không |
+| `switch Building A10_1` | `PUT /robot/robotMap`, rồi chờ log 9012 / 3001 | Không. Robot tự định vị lại |
+| `locate` | `POST /robot/initPoint` tại vị trí cabin trong `config.h` (thử 8 vị trí lệch) | Không |
+| `locate 2.89 0.10 177` | `POST /robot/initPoint` tại toạ độ tự chọn | Không |
+| `run EL_OUT` | `POST /task/planIssued`, chờ 4040, `quit` tới khi 5004 | **Có** |
+| `quit` / `charge` | `GET /task/quit?autoReturn=false` / `GET /task/action?type=3` | `charge`: **có** |
+
+- Tên bản đồ hay plan có dấu cách thì gõ nguyên văn, không cần ngoặc.
+- `switch`, `locate`, `run` chạy nền. Đang chạy thì gõ `stop` để dừng (robot sẽ `quit`).
+
+## Một tài khoản robot – ESP32 và web dùng chung
+
+Robot chỉ có tài khoản `admin` và chỉ giữ **một phiên**. Bên nào đăng nhập sau thì bên kia bị đăng xuất; API của bên bị đá trả mã **505**.
+
+- **ESP32 lúc rảnh** (chỉ in log robot): khi bị đá thì **nhường phiên**, ngừng đọc log, không đăng nhập lại. Web dùng bình thường.
+- **ESP32 có lệnh** (`maps`, `switch`, `run`, `trip`…): tự đăng nhập lại. Lúc này web bị đăng xuất.
+- **ESP32 khởi động hoặc nạp lại code:** đăng nhập ngay, nên web bị đăng xuất.
+- **Không đăng nhập web khi robot đang chạy chuyến thang máy.** ESP32 sẽ tự đăng nhập lại được, nhưng sẽ bị trễ và hai bên đá nhau liên tục. Theo dõi chuyến qua log Serial.
+
+## Ghi chú
+
+- Đã biên dịch thành công cả hai chế độ WiFi và Ethernet (ESP-IDF 6.1.1, `pio run`). **Chưa chạy thử trên board.**
+- **Driver SX1278 viết lại theo tài liệu**, không dùng code `module_caller` vì máy này không có. Nếu `ping` không có phản hồi, đối chiếu thanh ghi với `module_caller`.
+- **DP83848 dùng driver PHY chung (IEEE 802.3)** của ESP-IDF 6, tự dò địa chỉ PHY.
+- **Tần số FreeRTOS** đặt 1000 Hz. **Bảng phân vùng OTA** giữ như cũ.
+
+# Build đầy đủ
+~/.platformio/penv/bin/pio run -t upload -t monitor --upload-port /dev/ttyUSB0 --monitor-port /dev/ttyUSB0

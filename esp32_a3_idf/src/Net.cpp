@@ -1,0 +1,188 @@
+#include "Net.h"
+
+#include <cstring>
+
+#include "config.h"
+#include "Log.h"
+#include "driver/gpio.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "freertos/event_groups.h"
+
+#if ROBOT_LINK_ETHERNET
+#include "esp_eth.h"
+#include "esp_eth_mac_esp.h"
+#else
+#include "esp_wifi.h"
+#endif
+
+namespace
+{
+    EventGroupHandle_t g_events;
+    constexpr EventBits_t BIT_GOT_IP = BIT0;
+    char g_ip[16] = "";
+    esp_netif_t *g_netif = nullptr;
+
+    void onGotIp(void *, esp_event_base_t, int32_t, void *data)
+    {
+        auto *e = static_cast<ip_event_got_ip_t *>(data);
+        std::snprintf(g_ip, sizeof(g_ip), IPSTR, IP2STR(&e->ip_info.ip));
+        logf("Mạng: có IP %s (gateway " IPSTR ")", g_ip, IP2STR(&e->ip_info.gw));
+        xEventGroupSetBits(g_events, BIT_GOT_IP);
+    }
+
+    void lost()
+    {
+        if (xEventGroupGetBits(g_events) & BIT_GOT_IP)
+            logf("Mạng: mất kết nối");
+        xEventGroupClearBits(g_events, BIT_GOT_IP);
+        g_ip[0] = 0;
+    }
+
+#if ROBOT_LINK_ETHERNET
+    esp_eth_handle_t g_eth = nullptr;
+
+    void onEth(void *, esp_event_base_t, int32_t id, void *)
+    {
+        switch (id)
+        {
+        case ETHERNET_EVENT_CONNECTED:
+            logf("Ethernet: đã có link (cáp cắm, PHY bắt tay xong)");
+            break;
+        case ETHERNET_EVENT_DISCONNECTED:
+            logf("Ethernet: mất link (rút cáp?)");
+            lost();
+            break;
+        default:
+            break;
+        }
+    }
+
+    bool startEthernet()
+    {
+#if ETH_CLOCK_FROM_OSC
+        // IO0 là chân chọn chế độ boot: bộ dao động phải TẮT lúc khởi động (IO2 thấp),
+        // chỉ bật sau khi ESP32 đã chạy firmware.
+        gpio_reset_pin(gpio_num_t(PIN_ETH_EN_OSC));
+        gpio_set_direction(gpio_num_t(PIN_ETH_EN_OSC), GPIO_MODE_OUTPUT);
+        gpio_set_level(gpio_num_t(PIN_ETH_EN_OSC), ETH_OSC_EN_LEVEL);
+        sleepMs(20);
+#endif
+        eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
+        eth_esp32_emac_config_t emac_cfg = ETH_ESP32_EMAC_DEFAULT_CONFIG();
+        emac_cfg.smi_gpio.mdc_num = PIN_ETH_MDC; // mặc định là IO23 nhưng IO23 là DIO0 của LoRa
+        emac_cfg.smi_gpio.mdio_num = PIN_ETH_MDIO;
+#if ETH_CLOCK_FROM_OSC
+        emac_cfg.clock_config.rmii.clock_mode = EMAC_CLK_EXT_IN;
+        emac_cfg.clock_config.rmii.clock_gpio = PIN_ETH_CLK_IN;
+#else
+        emac_cfg.clock_config.rmii.clock_mode = EMAC_CLK_OUT;
+        emac_cfg.clock_config.rmii.clock_gpio = PIN_ETH_CLK_OUT;
+#endif
+        esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&emac_cfg, &mac_cfg);
+
+        eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
+        phy_cfg.phy_addr = ETH_PHY_ADDR;
+        phy_cfg.reset_gpio_num = -1;                            // board không nối chân reset PHY
+        esp_eth_phy_t *phy = esp_eth_phy_new_generic(&phy_cfg); // DP83848 theo chuẩn IEEE 802.3
+        if (!mac || !phy)
+        {
+            logf("Ethernet: không tạo được MAC/PHY");
+            return false;
+        }
+        esp_eth_config_t cfg = ETH_DEFAULT_CONFIG(mac, phy);
+        esp_err_t err = esp_eth_driver_install(&cfg, &g_eth);
+        if (err != ESP_OK)
+        {
+            logf("Ethernet: lỗi cài driver (%s) – EMAC không có xung 50 MHz. Thử đổi ETH_CLOCK_FROM_OSC "
+                 "(1 ↔ 0) hoặc ETH_OSC_EN_LEVEL (1 ↔ 0) trong config.h",
+                 esp_err_to_name(err));
+            return false;
+        }
+        esp_netif_config_t ncfg = ESP_NETIF_DEFAULT_ETH();
+        g_netif = esp_netif_new(&ncfg);
+        esp_netif_attach(g_netif, esp_eth_new_netif_glue(g_eth));
+#if !ETH_USE_DHCP
+        esp_netif_dhcpc_stop(g_netif);
+        esp_netif_ip_info_t info{};
+        esp_netif_str_to_ip4(ETH_STATIC_IP, &info.ip);
+        esp_netif_str_to_ip4(ETH_STATIC_MASK, &info.netmask);
+        esp_netif_str_to_ip4(ETH_STATIC_GW, &info.gw);
+        esp_netif_set_ip_info(g_netif, &info);
+        std::snprintf(g_ip, sizeof(g_ip), "%s", ETH_STATIC_IP);
+        logf("Ethernet: IP tĩnh %s", ETH_STATIC_IP);
+#endif
+        esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, onEth, nullptr);
+        esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, onGotIp, nullptr);
+        err = esp_eth_start(g_eth);
+        if (err != ESP_OK)
+        {
+            logf("Ethernet: không khởi động được (%s)", esp_err_to_name(err));
+            return false;
+        }
+#if !ETH_USE_DHCP
+        xEventGroupSetBits(g_events, BIT_GOT_IP);
+#endif
+        logf("Ethernet: đã khởi động (DP83848, MDC IO%d, MDIO IO%d, clock %s)", PIN_ETH_MDC, PIN_ETH_MDIO,
+             ETH_CLOCK_FROM_OSC ? "vào IO0 từ OSC1" : "ra IO17");
+        return true;
+    }
+#else
+    void onWifi(void *, esp_event_base_t, int32_t id, void *)
+    {
+        if (id == WIFI_EVENT_STA_START)
+        {
+            esp_wifi_connect();
+        }
+        else if (id == WIFI_EVENT_STA_DISCONNECTED)
+        {
+            lost();
+            sleepMs(1000);
+            esp_wifi_connect(); // tự nối lại
+        }
+    }
+
+    bool startWifi()
+    {
+        g_netif = esp_netif_create_default_wifi_sta();
+        wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+        if (esp_wifi_init(&init) != ESP_OK)
+            return false;
+        esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, onWifi, nullptr);
+        esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onGotIp, nullptr);
+        wifi_config_t wc{};
+        std::strncpy(reinterpret_cast<char *>(wc.sta.ssid), WIFI_SSID, sizeof(wc.sta.ssid));
+        std::strncpy(reinterpret_cast<char *>(wc.sta.password), WIFI_PASS, sizeof(wc.sta.password));
+        esp_wifi_set_mode(WIFI_MODE_STA);
+        esp_wifi_set_config(WIFI_IF_STA, &wc);
+        esp_wifi_set_ps(WIFI_PS_NONE); // tắt tiết kiệm điện để phản hồi nhanh
+        esp_wifi_start();
+        logf("WiFi: đang kết nối '%s'", WIFI_SSID);
+        return true;
+    }
+#endif
+} // namespace
+
+namespace Net
+{
+    bool start()
+    {
+        g_events = xEventGroupCreate();
+        esp_netif_init();
+        esp_event_loop_create_default();
+#if ROBOT_LINK_ETHERNET
+        return startEthernet();
+#else
+        return startWifi();
+#endif
+    }
+
+    bool waitUp(int timeout_ms)
+    {
+        return xEventGroupWaitBits(g_events, BIT_GOT_IP, pdFALSE, pdTRUE, pdMS_TO_TICKS(timeout_ms)) & BIT_GOT_IP;
+    }
+
+    bool isUp() { return xEventGroupGetBits(g_events) & BIT_GOT_IP; }
+    const char *ip() { return g_ip; }
+    const char *linkName() { return ROBOT_LINK_ETHERNET ? "Ethernet" : "WiFi"; }
+} // namespace Net

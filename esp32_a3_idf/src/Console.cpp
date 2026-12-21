@@ -1,0 +1,252 @@
+#include "Console.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "config.h"
+#include "Lift.h"
+#include "Log.h"
+#include "Net.h"
+#include "RobotApi.h"
+#include "Trip.h"
+#include "driver/uart.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+namespace
+{
+
+    void help()
+    {
+        std::printf(
+            "\n---------------- Lệnh ----------------\n"
+            " status              trạng thái mạng, robot, thang, chuyến\n"
+            " floors              kiểm tra bản đồ/plan trong config.h có trên robot (chỉ số dùng cho 'trip')\n"
+            " trip <src> <dst>    chạy chuyến, vd: trip 0 1\n"
+            " stop                dừng chuyến đang chạy (robot quit)\n"
+            " release             thôi giữ cửa thang\n"
+            " --- thang (LoRa) ---\n"
+            " ping | call <tầng> | open | close | clear | hold\n"
+            " --- robot (API) ---\n"
+            " maps                danh sách bản đồ (▶ = đang dùng)\n"
+            " plans [bản đồ]      danh sách plan (mặc định: bản đồ đang dùng)\n"
+            " switch <bản đồ>     đổi bản đồ, chờ robot tự định vị        – PUT /robot/robotMap\n"
+            " locate              định vị tại vị trí cabin trong config.h – POST /robot/initPoint\n"
+            " locate <x> <y> <°>  định vị tại toạ độ tự chọn\n"
+            " run <plan>          chạy plan trên bản đồ hiện tại, chặn về sạc (ROBOT DI CHUYỂN)\n"
+            " quit | charge | login | log on|off\n"
+            " reboot\n"
+            "--------------------------------------\n");
+    }
+
+    void floors()
+    {
+        if (!Net::isUp() || !robot.loggedIn())
+        {
+            logf("Chưa có mạng / chưa đăng nhập robot – chưa tra được bản đồ, plan");
+            return;
+        }
+        Trip::checkFloors();
+    }
+
+    void status()
+    {
+        logf("Mạng (%s): %s %s", Net::linkName(), Net::isUp() ? "OK, IP" : "CHƯA CÓ", Net::ip());
+        if (Net::isUp())
+        {
+            char map[40] = "", name[64] = "";
+            if (robot.currentMap(map, sizeof(map), name, sizeof(name)))
+            {
+                int run = robot.running();
+                logf("Robot %s: bản đồ '%s', %s", ROBOT_HOST, name,
+                     run > 0 ? "đang chạy plan" : run == 0 ? "không chạy plan"
+                                                           : "không rõ trạng thái plan");
+            }
+            else
+            {
+                logf("Robot %s: không đọc được", ROBOT_HOST);
+            }
+        }
+        Lift::printStatus();
+        LiftError e[4];
+        int n = Lift::errorsSince(0, e, 4);
+        for (int i = 0; i < n; i++)
+            logf("  lỗi thang %lld s trước: %s %s", (nowMs() - e[i].at_ms) / 1000, e[i].code, Lift::errorText(e[i].code));
+        logf("Giữ cửa: %s. Chuyến: %s", Lift::holdingDoor() ? "CÓ" : "không", Trip::step());
+    }
+
+    void liftCmd(int8_t p)
+    {
+        char pb[24];
+        LiftResult r = Lift::command(p);
+        logf("Thang: %s → %s", Lift::paramText(p, pb, sizeof(pb)), Lift::resultText(r));
+    }
+
+    void plans(const char *map_name)
+    {
+        char id[40], name[64];
+        if (map_name[0])
+        {
+            if (robot.findMapId(map_name, id, sizeof(id)) <= 0)
+                return;
+            std::snprintf(name, sizeof(name), "%s", map_name);
+        }
+        else if (!robot.currentMap(id, sizeof(id), name, sizeof(name)))
+        {
+            logf("Không đọc được bản đồ hiện tại");
+            return;
+        }
+        logf("Plan trên bản đồ '%s':", name);
+        robot.listPlans(id);
+    }
+
+    void handle(char *line)
+    {
+        // rest = phần sau tên lệnh, giữ nguyên dấu cách (cho tên bản đồ / plan có dấu cách)
+        char rest[96] = "";
+        {
+            const char *p = line;
+            while (*p == ' ' || *p == '\t')
+                p++;
+            while (*p && *p != ' ' && *p != '\t')
+                p++;
+            while (*p == ' ' || *p == '\t')
+                p++;
+            std::snprintf(rest, sizeof(rest), "%s", p);
+            for (int i = int(std::strlen(rest)) - 1; i >= 0 && (rest[i] == ' ' || rest[i] == '\t'); i--)
+                rest[i] = 0;
+        }
+        char *cmd = std::strtok(line, " \t");
+        if (!cmd)
+            return;
+        char *a1 = std::strtok(nullptr, " \t");
+        char *a2 = std::strtok(nullptr, " \t");
+        char *a3 = std::strtok(nullptr, " \t");
+
+        if (!std::strcmp(cmd, "help") || !std::strcmp(cmd, "h"))
+            help();
+        else if (!std::strcmp(cmd, "status") || !std::strcmp(cmd, "s"))
+            status();
+        else if (!std::strcmp(cmd, "floors"))
+            floors();
+        else if (!std::strcmp(cmd, "trip"))
+        {
+            if (!a1 || !a2)
+                logf("Cú pháp: trip <src> <dst>  (xem 'floors')");
+            else
+                Trip::start(std::atoi(a1), std::atoi(a2));
+        }
+        else if (!std::strcmp(cmd, "stop"))
+            Trip::stop();
+        else if (!std::strcmp(cmd, "release"))
+            Lift::holdDoor(false);
+        else if (!std::strcmp(cmd, "hold"))
+            Lift::holdDoor(true);
+        else if (Trip::active() && (!std::strcmp(cmd, "ping") || !std::strcmp(cmd, "call") || !std::strcmp(cmd, "open") ||
+                                    !std::strcmp(cmd, "close") || !std::strcmp(cmd, "clear") || !std::strcmp(cmd, "quit") ||
+                                    !std::strcmp(cmd, "charge")))
+            logf("Đang chạy chuyến – gõ 'stop' trước khi điều khiển tay");
+        else if (!std::strcmp(cmd, "ping"))
+            liftCmd(LIFT_CMD_PING);
+        else if (!std::strcmp(cmd, "call"))
+        {
+            if (!a1)
+                logf("Cú pháp: call <tầng>");
+            else
+                liftCmd(int8_t(std::atoi(a1)));
+        }
+        else if (!std::strcmp(cmd, "open"))
+            liftCmd(LIFT_CMD_OPEN);
+        else if (!std::strcmp(cmd, "close"))
+            liftCmd(LIFT_CMD_CLOSE);
+        else if (!std::strcmp(cmd, "clear"))
+            liftCmd(LIFT_CMD_CLEAR);
+        else if (!std::strcmp(cmd, "map"))
+            status();
+        else if (!std::strcmp(cmd, "maps"))
+            robot.listMaps();
+        else if (!std::strcmp(cmd, "plans"))
+            plans(rest);
+        else if (!std::strcmp(cmd, "switch"))
+        {
+            if (!rest[0])
+                logf("Cú pháp: switch <tên bản đồ>   (xem 'maps')");
+            else
+                Trip::switchMapByName(rest);
+        }
+        else if (!std::strcmp(cmd, "run"))
+        {
+            if (!rest[0])
+                logf("Cú pháp: run <tên plan>   (plan trên bản đồ hiện tại, xem 'plans')");
+            else
+                Trip::runPlanByName(rest);
+        }
+        else if (!std::strcmp(cmd, "locate"))
+        {
+            if (!a1)
+                Trip::locate(true, 0, 0, 0);
+            else if (!a2 || !a3)
+                logf("Cú pháp: locate   hoặc   locate <x> <y> <hướng°>");
+            else
+                Trip::locate(false, std::strtof(a1, nullptr), std::strtof(a2, nullptr), std::strtof(a3, nullptr));
+        }
+        else if (!std::strcmp(cmd, "login"))
+            robot.login();
+        else if (!std::strcmp(cmd, "quit"))
+            logf("quit(autoReturn=false) → code %d", robot.quitNoReturn());
+        else if (!std::strcmp(cmd, "charge"))
+            logf("task/action type=3 (về sạc) → code %d", robot.action(3));
+        else if (!std::strcmp(cmd, "log"))
+        {
+            bool on = !a1 || std::strcmp(a1, "off") != 0;
+            Trip::setRobotLog(on);
+            logf("In log robot khi rảnh: %s", on ? "BẬT" : "TẮT");
+        }
+        else if (!std::strcmp(cmd, "reboot"))
+            esp_restart();
+        else
+            logf("Không hiểu lệnh '%s' – gõ 'help'", cmd);
+    }
+
+    void consoleTask(void *)
+    {
+        char line[96];
+        int len = 0;
+        for (;;)
+        {
+            uint8_t c;
+            if (uart_read_bytes(UART_NUM_0, &c, 1, portMAX_DELAY) != 1)
+                continue;
+            if (c == '\r' || c == '\n')
+            {
+                if (len)
+                {
+                    line[len] = 0;
+                    std::printf("> %s\n", line);
+                    handle(line);
+                    len = 0;
+                }
+            }
+            else if ((c == 8 || c == 127) && len)
+            {
+                len--;
+            }
+            else if (c >= 32 && len + 1 < int(sizeof(line)))
+            {
+                line[len++] = char(c);
+            }
+        }
+    }
+} // namespace
+
+namespace Console
+{
+    void begin()
+    {
+        uart_driver_install(UART_NUM_0, 512, 0, 0, nullptr, 0);
+        xTaskCreate(consoleTask, "console", 6144, nullptr, 4, nullptr);
+        help();
+    }
+} // namespace Console

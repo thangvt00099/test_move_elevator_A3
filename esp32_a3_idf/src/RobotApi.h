@@ -1,0 +1,70 @@
+#pragma once
+// Gọi HTTP API của robot (cổng 29876). Tương đương class Robot trong test_elevator.py.
+// Mọi hàm đều an toàn khi gọi từ nhiều task (có khoá bên trong).
+#include <ArduinoJson.h>
+
+#include <cstddef>
+
+struct RobotMsg
+{
+    int code;
+    char text[96];
+};
+
+// Mã trả về của các hàm gọi API:
+//   >0  : trường "code" trong JSON robot trả về (200 = OK)
+//   <0  : lỗi phía ESP32
+constexpr int API_NET_ERR = -1;  // không gửi được / không nhận được phản hồi
+constexpr int API_JSON_ERR = -2; // phản hồi không phải JSON
+constexpr int API_TOO_BIG = -3;  // phản hồi lớn hơn bộ đệm
+
+class RobotApi
+{
+public:
+    void begin();
+    bool login();
+    bool loggedIn() const { return token_[0] != 0; }
+
+    // Gọi API thô. filter: chỉ giữ trường cần (nên tạo từ baseFilter()).
+    int get(const char *path, JsonDocument &out, const JsonDocument *filter = nullptr);
+    int post(const char *path, const char *body, JsonDocument &out, const JsonDocument *filter = nullptr);
+    int put(const char *path, const char *body, JsonDocument &out, const JsonDocument *filter = nullptr);
+    static JsonDocument baseFilter(); // {code, message, generalMessage}
+
+    // ---- API dùng cho chuyến thang máy ----
+    bool currentMap(char *map_id, size_t n, char *map_name = nullptr, size_t name_n = 0); // GET /map/robotMap
+    // Tra ID theo tên: 1 = thấy, 0 = không có (đã in danh sách có sẵn), <0 = lỗi API
+    int findMapId(const char *map_name, char *map_id, size_t n);
+    int findPlanId(const char *map_id, const char *plan_name, char *plan_id, size_t n);
+    bool listMaps();                     // in danh sách bản đồ (▶ = đang dùng)
+    bool listPlans(const char *map_id);  // in danh sách plan của 1 bản đồ
+    int running();                                  // 1 đang chạy plan, 0 không, -1 chưa biết
+    int quitNoReturn();                             // GET /task/quit?autoReturn=false
+    int action(int type);                           // GET /task/action?type=N (0 tiếp, 1 dừng, 3 về sạc)
+    int planIssued(const char *plan_id, int &data); // data: 1 true, 0 false, số khác = mã (vd 1146)
+    int switchMap(const char *map_id, char *msg, size_t n);
+    int initPoint(float x, float y, float qz, float qw, bool &accepted);
+
+    // Log robot mới (cũ → mới). Trả số log mới, <0 nếu lỗi.
+    // passive = true: không tự đăng nhập lại khi mất phiên (dùng cho việc nền, nhường web)
+    int newMessages(RobotMsg *out, int max, bool passive = false);
+    void markOldMessages(); // ghi nhớ log hiện có là "đã đọc"
+
+    static const char *codeText(int code);
+
+private:
+    int request(int method, const char *path, const char *body, JsonDocument &out, const JsonDocument *filter,
+                bool passive = false);
+    int perform(int method, const char *path, const char *body, bool retry_all);
+    bool isSeen(const char *key) const;
+    void markSeen(const char *key);
+
+    char token_[512] = "";
+    int64_t login_at_ = 0;
+
+    static constexpr int SEEN_N = 48;
+    char seen_[SEEN_N][40] = {};
+    int seen_pos_ = 0;
+};
+
+extern RobotApi robot;

@@ -1,0 +1,19 @@
+# Flash 4MB, bảng phân vùng OTA tự chọn
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+# Rollback tự động nếu firmware mới không tự xác nhận
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Ethernet trong ESP32 (EMAC)
+CONFIG_ETH_ENABLED=y
+CONFIG_ETH_USE_ESP32_EMAC=y
+# Task chính chạy khởi tạo + đăng nhập robot
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_FREERTOS_HZ=1000
+# Nguồn USB yếu: giảm công suất phát WiFi để tránh sụt áp (brownout) khi WiFi khởi động.
+# Khi chạy bằng nguồn robot có thể tăng lại (mặc định 20 dBm).
+CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=10
+CONFIG_ESP_PHY_REDUCE_TX_POWER=y
+# Ngưỡng brownout: mức 0 = thấp nhất (~2,43 V) – đã là mặc định
+CONFIG_ESP_BROWNOUT_DET_LVL_SEL_0=y

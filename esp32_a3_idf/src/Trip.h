@@ -1,0 +1,17 @@
+#pragma once
+// Chuyến đi thang máy: tầng src → tầng dst (chỉ số trong FLOORS[] của config.h).
+// Chạy trong task riêng; Console chỉ ra lệnh start/stop.
+namespace Trip
+{
+    void begin();
+    bool start(int src, int dst); // false nếu đang chạy chuyến khác / cấu hình thiếu
+    void stop();                  // yêu cầu dừng: robot quit, giữ cửa nếu robot có thể đang ở cửa
+    bool active();
+    const char *step();        // bước hiện tại (để in trạng thái)
+    void setRobotLog(bool on); // in log robot khi không chạy chuyến
+    void checkFloors(); // tra mapId/planId theo tên trong config.h, in kết quả
+    // Việc thủ công (chạy trong task Trip, gõ 'stop' để dừng)
+    bool switchMapByName(const char *map_name);  // đổi bản đồ + chờ robot tự định vị
+    bool runPlanByName(const char *plan_name);   // chạy plan trên bản đồ hiện tại, chặn về sạc
+    bool locate(bool use_cfg, float x, float y, float yaw_deg); // use_cfg: vị trí cabin trong config.h
+}
