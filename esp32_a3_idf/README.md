@@ -85,6 +85,7 @@ pio run -t upload -t monitor
 | 3 | Bật module A trong thang | `status` | "Thang 1: tầng …, cửa …", RSSI |
 | 4 | | `ping` | `ping → OK` |
 | 5 | Có người đứng ở thang | `call <tầng>`, `open`, `close` | Thang chạy đúng, trả OK |
+| 5b | Có người đứng ở thang | `goithang <tầng>`, chờ, rồi `nhathang` | `✔ Thang ĐANG GIỮ CỬA`, cửa mở liên tục; sau `nhathang` cửa đóng |
 | 6 | Đứng trong cabin, cửa đóng | `status`, `ping` | Vẫn nghe được thang (sóng xuyên được cabin) |
 | 7 | Điền `lift_floor`, có người trông | `trip 0 1` | In `✔ CHUYẾN XONG` |
 | 8 | Cắm Ethernet, `ROBOT_LINK_ETHERNET 1`, nạp lại | `status` | "Ethernet: đã có link", có IP, đăng nhập OK |
@@ -93,11 +94,25 @@ pio run -t upload -t monitor
 
 ```
 status | floors (kiểm tra tên bản đồ/plan) | trip <src> <dst> | stop | release | hold
-ping | call <tầng> | open | close | clear          (thang)
+goithang <tầng> | nhathang                         (thang từng bước, robot không chạy)
+ping | call <tầng> | open | close | clear          (thang, 1 lệnh lẻ)
 maps | plans [bản đồ] | switch <bản đồ> | locate [x y °] | run <plan>   (robot, gọi API thủ công)
 quit | charge | login | log on|off                                     (robot)
 reboot | help
 ```
+
+### Thử thang từng bước
+
+Chỉ gửi LoRa, **không gửi gì cho robot**. Đây là bước 1 và bước 6 của `trip`, tách ra để thử riêng.
+
+| Lệnh | Làm gì | Kết thúc khi |
+|---|---|---|
+| `goithang 3` | `ping` → gọi tầng 3 → chờ thang **đứng ở tầng 3, cửa mở** → **giữ cửa** (gửi mở cửa mỗi 5 s) | In `✔ Thang ĐANG GIỮ CỬA`. Lỗi (từ chối, TIMEOUT, mất sóng, quá 180 s, lỗi AE/SE) thì thôi giữ cửa |
+| `nhathang` | Thôi giữ cửa → gửi đóng cửa | Thang trả OK cho lệnh đóng |
+
+- `goithang` chạy nền, đang chờ thang thì gõ `stop` để dừng (không `quit` robot).
+- Số tầng là **số tầng thật của thang** (giống `call`), không phải chỉ số trong `floors`.
+- Khác với `call`: `call` chỉ gửi lệnh và báo thang có nhận hay không, không chờ thang tới.
 
 ### Gọi API robot thủ công
 

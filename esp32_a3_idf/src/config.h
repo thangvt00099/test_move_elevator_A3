@@ -97,7 +97,7 @@ struct FloorCfg
 };
 
 inline constexpr FloorCfg FLOORS[] = {
-    {"Building 12A", FLOOR_UNSET, "EL_IN", "EL_OUT", 2.85f, 0.15f, 179.0f},
-    {"Building A10_1", FLOOR_UNSET, "EL_IN", "EL_OUT", 2.89f, 0.10f, 177.0f},
+    {"Building 12A", 13, "EL_IN", "EL_OUT", 2.85f, 0.15f, 179.0f},
+    {"Building A10_1", 1, "EL_IN", "EL_OUT", 2.89f, 0.10f, 177.0f},
 };
 inline constexpr int FLOOR_COUNT = sizeof(FLOORS) / sizeof(FLOORS[0]);

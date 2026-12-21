@@ -27,7 +27,10 @@ namespace
             " trip <src> <dst>    chạy chuyến, vd: trip 0 1\n"
             " stop                dừng chuyến đang chạy (robot quit)\n"
             " release             thôi giữ cửa thang\n"
-            " --- thang (LoRa) ---\n"
+            " --- thang từng bước (chỉ LoRa, robot không chạy; 'stop' để dừng) ---\n"
+            " goithang <tầng>     ping → gọi thang → chờ tới tầng, mở cửa → GIỮ CỬA\n"
+            " nhathang            thôi giữ cửa → đóng cửa\n"
+            " --- thang (LoRa, gửi 1 lệnh lẻ) ---\n"
             " ping | call <tầng> | open | close | clear | hold\n"
             " --- robot (API) ---\n"
             " maps                danh sách bản đồ (▶ = đang dùng)\n"
@@ -140,6 +143,16 @@ namespace
         }
         else if (!std::strcmp(cmd, "stop"))
             Trip::stop();
+        else if (!std::strcmp(cmd, "goithang"))
+        {
+            int f = a1 ? std::atoi(a1) : 0;
+            if (!a1 || f < -20 || f > 100)
+                logf("Cú pháp: goithang <tầng>   (số tầng thật của thang, vd: goithang 3)");
+            else
+                Trip::liftCall(f);
+        }
+        else if (!std::strcmp(cmd, "nhathang"))
+            Trip::liftFree();
         else if (!std::strcmp(cmd, "release"))
             Lift::holdDoor(false);
         else if (!std::strcmp(cmd, "hold"))

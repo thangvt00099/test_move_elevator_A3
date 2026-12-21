@@ -14,4 +14,7 @@ namespace Trip
     bool switchMapByName(const char *map_name);  // đổi bản đồ + chờ robot tự định vị
     bool runPlanByName(const char *plan_name);   // chạy plan trên bản đồ hiện tại, chặn về sạc
     bool locate(bool use_cfg, float x, float y, float yaw_deg); // use_cfg: vị trí cabin trong config.h
+    // Thử thang từng bước (chỉ LoRa, không gửi lệnh cho robot)
+    bool liftCall(int floor); // ping → gọi tầng → chờ thang tới, mở cửa → giữ cửa
+    bool liftFree();          // thôi giữ cửa → đóng cửa
 }

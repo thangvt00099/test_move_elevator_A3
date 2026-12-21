@@ -26,6 +26,8 @@ namespace
         JOB_SWITCH_MAP, // đổi bản đồ theo tên
         JOB_RUN_PLAN,   // chạy plan theo tên trên bản đồ hiện tại, chặn về sạc
         JOB_LOCATE,     // định vị
+        JOB_LIFT_CALL,  // thử từng bước: gọi thang tới tầng, chờ mở cửa, giữ cửa
+        JOB_LIFT_FREE,  // thử từng bước: thôi giữ cửa, đóng cửa (nhả thang)
     };
 
     struct Request
@@ -445,6 +447,36 @@ namespace
         return fail("hết %d s chưa thấy thang ở tầng %d mở cửa", LIFT_ARRIVE_TIMEOUT_S, floor);
     }
 
+    // ---------------- Thử thang từng bước (không đụng robot) ----------------
+    bool jobLiftCall(int floor)
+    {
+        setStep("Gọi thang tới tầng %d", floor);
+        if (!Lift::radioOk())
+            return fail("LoRa chưa sẵn sàng");
+        if (!liftCommand(LIFT_CMD_PING))
+            return false;
+        logf("  ✔ Thang trả lời ping");
+        if (!liftCommand(int8_t(floor)))
+            return false;
+        logf("  ✔ Thang nhận lệnh gọi, chờ tới tầng %d mở cửa (tối đa %d s, 'stop' để dừng)", floor, LIFT_ARRIVE_TIMEOUT_S);
+        if (!waitLiftOpen(floor))
+            return false;
+        Lift::holdDoor(true);
+        logf("✔ Thang ĐANG GIỮ CỬA ở tầng %d (gửi mở cửa mỗi %d s). Gõ 'nhathang' để nhả.", floor, DOOR_HOLD_PERIOD_S);
+        return true;
+    }
+
+    bool jobLiftFree()
+    {
+        setStep("Nhả thang");
+        Lift::holdDoor(false);
+        logf("  ✔ Thôi giữ cửa");
+        if (!liftCommand(LIFT_CMD_CLOSE))
+            return false;
+        logf("✔ Thang nhận lệnh đóng cửa – đã nhả thang");
+        return true;
+    }
+
     // ---------------- Chuyến đi ----------------
     bool precheck()
     {
@@ -622,9 +654,15 @@ namespace
         return true;
     }
 
-    void onFailure()
+    void onFailure(bool robot_job)
     {
         logf("✘ DỪNG ở bước '%s': %s", g_step, g_err);
+        if (!robot_job)
+        {
+            // việc chỉ với thang: không gửi gì cho robot, thôi giữ cửa
+            Lift::holdDoor(false);
+            return;
+        }
         int code = robot.quitNoReturn();
         logf("  quit(autoReturn=false) → code %d", code);
         if (g_door_zone)
@@ -668,9 +706,15 @@ namespace
                 case JOB_LOCATE:
                     ok = jobLocate(req);
                     break;
+                case JOB_LIFT_CALL:
+                    ok = jobLiftCall(req.dst);
+                    break;
+                case JOB_LIFT_FREE:
+                    ok = jobLiftFree();
+                    break;
                 }
                 if (!ok)
-                    onFailure();
+                    onFailure(req.type != JOB_LIFT_CALL && req.type != JOB_LIFT_FREE);
                 std::snprintf(g_step, sizeof(g_step), ok ? "rảnh (việc trước: xong)" : "rảnh (việc trước: lỗi)");
                 g_active = false;
                 continue;
@@ -748,6 +792,21 @@ namespace Trip
         r.x = x;
         r.y = y;
         r.yaw = yaw_deg;
+        return enqueue(r);
+    }
+
+    bool liftCall(int floor)
+    {
+        Request r{};
+        r.type = JOB_LIFT_CALL;
+        r.dst = floor;
+        return enqueue(r);
+    }
+
+    bool liftFree()
+    {
+        Request r{};
+        r.type = JOB_LIFT_FREE;
         return enqueue(r);
     }
 
