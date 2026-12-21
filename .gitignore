@@ -1,0 +1,4 @@
+# Nhánh này chỉ chứa firmware ESP32: bỏ qua mọi thứ khác ở thư mục gốc
+/*
+!/.gitignore
+!/esp32_a3_idf/
