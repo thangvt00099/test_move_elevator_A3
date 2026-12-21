@@ -93,13 +93,35 @@ pio run -t upload -t monitor
 ## Lệnh Serial
 
 ```
-status | floors (kiểm tra tên bản đồ/plan) | trip <src> <dst> | stop | release | hold
+status | floors (kiểm tra tên bản đồ/plan) | routes | route <tên> | trip <src> <dst> | stop | release | hold
 goithang <tầng> | nhathang                         (thang từng bước, robot không chạy)
 ping | call <tầng> | open | close | clear          (thang, 1 lệnh lẻ)
 maps | plans [bản đồ] | switch <bản đồ> | locate [x y °] | run <plan>   (robot, gọi API thủ công)
 quit | charge | login | log on|off                                     (robot)
 reboot | help
 ```
+
+### Lộ trình đầy đủ (`route`)
+
+Một lệnh chạy cả quy trình: **plan tới cửa thang → đi thang (như `trip`) → plan ở tầng đích**. Khai báo trong bảng `ROUTES[]` của `config.h`:
+
+```cpp
+inline constexpr RouteCfg ROUTES[] = {
+    // tên        src  plan_before   dst  plan_after
+    {"12A_A10",   0,   "EL_WAIT",    1,   ""},
+    {"A10_12A",   1,   "EL_WAIT",    0,   ""},
+};
+```
+
+- `src`, `dst`: chỉ số tầng trong `FLOORS[]` (0 = dòng đầu).
+- `plan_before`: plan trên bản đồ `src`, đưa robot từ chỗ đang đứng tới trước cửa thang. `""` = bỏ qua, robot phải đứng sẵn trước cửa thang.
+- `plan_after`: plan trên bản đồ `dst`, chạy sau khi ra khỏi thang. `""` = bỏ qua, robot dừng ngay ngoài cửa thang.
+- Robot phải đang ở bản đồ `src`, nếu không lệnh dừng và báo cần `switch`.
+
+| Lệnh | Làm gì |
+|---|---|
+| `routes` | In danh sách lộ trình |
+| `route 12A_A10` | Chạy lộ trình. Kết thúc in `✔ LỘ TRÌNH '12A_A10' XONG`. Gõ `stop` để dừng |
 
 ### Thử thang từng bước
 

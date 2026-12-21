@@ -28,6 +28,7 @@ namespace
         JOB_LOCATE,     // định vị
         JOB_LIFT_CALL,  // thử từng bước: gọi thang tới tầng, chờ mở cửa, giữ cửa
         JOB_LIFT_FREE,  // thử từng bước: thôi giữ cửa, đóng cửa (nhả thang)
+        JOB_ROUTE,      // lộ trình đầy đủ: plan_before → chuyến thang → plan_after
     };
 
     struct Request
@@ -523,6 +524,17 @@ namespace
         return true;
     }
 
+    // Robot phải đang dùng bản đồ map_id
+    bool onMap(const char *map_id, const char *map_name)
+    {
+        char cur[40], cur_name[64];
+        if (!robot.currentMap(cur, sizeof(cur), cur_name, sizeof(cur_name)))
+            return fail("không đọc được bản đồ hiện tại");
+        if (std::strcmp(cur, map_id) != 0)
+            return fail("robot đang ở bản đồ '%s', cần '%s' – gõ 'switch %s' rồi 'locate'", cur_name, map_name, map_name);
+        return true;
+    }
+
     bool runTrip(const FloorCfg &src, const FloorCfg &dst)
     {
         logf("Chuyến '%s' (tầng %d) → '%s' (tầng %d)", src.name, src.lift_floor, dst.name, dst.lift_floor);
@@ -533,6 +545,8 @@ namespace
         if (!resolveFloor(src, a, true, false) || !resolveFloor(dst, b, false, true))
             return false;
         logf("  '%s' %s = %s, '%s' %s = %s", src.name, src.plan_in, a.plan_in, dst.name, dst.plan_out, b.plan_out);
+        if (!onMap(a.map_id, src.name))
+            return false;
         if (!precheck())
             return false;
 
@@ -575,6 +589,66 @@ namespace
         Lift::holdDoor(false);
         if (Lift::command(LIFT_CMD_CLOSE) != LiftResult::OK)
             logf("  ⚠ Thang không nhận lệnh đóng cửa");
+        return true;
+    }
+
+    // ---------------- Lộ trình đầy đủ ----------------
+    const RouteCfg *routeByName(const char *name)
+    {
+        for (int i = 0; i < ROUTE_COUNT; i++)
+            if (std::strcmp(ROUTES[i].name, name) == 0)
+                return &ROUTES[i];
+        return nullptr;
+    }
+
+    bool runRoute(const RouteCfg &r)
+    {
+        const FloorCfg &src = FLOORS[r.src];
+        const FloorCfg &dst = FLOORS[r.dst];
+        logf("Lộ trình '%s': [%s] → thang '%s' → '%s' → [%s]", r.name, r.plan_before[0] ? r.plan_before : "-", src.name,
+             dst.name, r.plan_after[0] ? r.plan_after : "-");
+
+        setStep("R. Kiểm tra lộ trình '%s'", r.name);
+        FloorIds a, b;
+        char before_id[40] = "", after_id[40] = "";
+        if (!resolveFloor(src, a, false, false) || !resolveFloor(dst, b, false, false))
+            return false;
+        if (r.plan_before[0])
+        {
+            int k = robot.findPlanId(a.map_id, r.plan_before, before_id, sizeof(before_id));
+            if (k <= 0)
+                return fail("bản đồ '%s' %s plan '%s'", src.name, k == 0 ? "không có" : "không đọc được", r.plan_before);
+        }
+        if (r.plan_after[0])
+        {
+            int k = robot.findPlanId(b.map_id, r.plan_after, after_id, sizeof(after_id));
+            if (k <= 0)
+                return fail("bản đồ '%s' %s plan '%s'", dst.name, k == 0 ? "không có" : "không đọc được", r.plan_after);
+        }
+        if (!onMap(a.map_id, src.name))
+            return false;
+
+        if (r.plan_before[0])
+        {
+            setStep("R1. Robot tới cửa thang ('%s')", r.plan_before);
+            int run = robot.running();
+            if (run != 0)
+                return fail(run > 0 ? "robot đang chạy plan khác" : "không đọc được trạng thái robot");
+            robot.markOldMessages();
+            if (!runPlan(before_id, r.plan_before, true))
+                return false;
+        }
+
+        if (!runTrip(src, dst))
+            return false;
+
+        if (r.plan_after[0])
+        {
+            setStep("R7. Robot đi tiếp trên '%s' ('%s')", dst.name, r.plan_after);
+            robot.markOldMessages();
+            if (!runPlan(after_id, r.plan_after, true))
+                return false;
+        }
         return true;
     }
 
@@ -712,6 +786,14 @@ namespace
                 case JOB_LIFT_FREE:
                     ok = jobLiftFree();
                     break;
+                case JOB_ROUTE:
+                {
+                    const RouteCfg *r = routeByName(req.name);
+                    ok = r && runRoute(*r);
+                    if (ok)
+                        logf("✔ LỘ TRÌNH '%s' XONG sau %lld s", r->name, (nowMs() - t0) / 1000);
+                    break;
+                }
                 }
                 if (!ok)
                     onFailure(req.type != JOB_LIFT_CALL && req.type != JOB_LIFT_FREE);
@@ -793,6 +875,42 @@ namespace Trip
         r.y = y;
         r.yaw = yaw_deg;
         return enqueue(r);
+    }
+
+    bool route(const char *name)
+    {
+        const RouteCfg *r = routeByName(name);
+        if (!r)
+        {
+            logf("Không có lộ trình '%s' – gõ 'routes' để xem danh sách", name);
+            return false;
+        }
+        if (r->src < 0 || r->dst < 0 || r->src >= FLOOR_COUNT || r->dst >= FLOOR_COUNT || r->src == r->dst)
+        {
+            logf("Lộ trình '%s': src/dst sai trong config.h (0..%d, khác nhau)", name, FLOOR_COUNT - 1);
+            return false;
+        }
+        if (FLOORS[r->src].lift_floor == FLOOR_UNSET || FLOORS[r->dst].lift_floor == FLOOR_UNSET)
+        {
+            logf("Chưa điền lift_floor cho '%s' / '%s' trong config.h", FLOORS[r->src].name, FLOORS[r->dst].name);
+            return false;
+        }
+        Request q{};
+        q.type = JOB_ROUTE;
+        std::snprintf(q.name, sizeof(q.name), "%s", name);
+        return enqueue(q);
+    }
+
+    void listRoutes()
+    {
+        for (int i = 0; i < ROUTE_COUNT; i++)
+        {
+            const RouteCfg &r = ROUTES[i];
+            bool ok = r.src >= 0 && r.dst >= 0 && r.src < FLOOR_COUNT && r.dst < FLOOR_COUNT;
+            logf("  %-12s [%s] → thang: '%s' (tầng %d) → '%s' (tầng %d) → [%s]", r.name,
+                 r.plan_before[0] ? r.plan_before : "-", ok ? FLOORS[r.src].name : "?", ok ? FLOORS[r.src].lift_floor : 0,
+                 ok ? FLOORS[r.dst].name : "?", ok ? FLOORS[r.dst].lift_floor : 0, r.plan_after[0] ? r.plan_after : "-");
+        }
     }
 
     bool liftCall(int floor)

@@ -17,4 +17,7 @@ namespace Trip
     // Thử thang từng bước (chỉ LoRa, không gửi lệnh cho robot)
     bool liftCall(int floor); // ping → gọi tầng → chờ thang tới, mở cửa → giữ cửa
     bool liftFree();          // thôi giữ cửa → đóng cửa
+    // Lộ trình đầy đủ trong ROUTES[] (config.h): plan_before → chuyến thang → plan_after
+    bool route(const char *name);
+    void listRoutes();
 }

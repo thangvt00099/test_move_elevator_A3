@@ -24,7 +24,9 @@ namespace
             "\n---------------- Lệnh ----------------\n"
             " status              trạng thái mạng, robot, thang, chuyến\n"
             " floors              kiểm tra bản đồ/plan trong config.h có trên robot (chỉ số dùng cho 'trip')\n"
-            " trip <src> <dst>    chạy chuyến, vd: trip 0 1\n"
+            " routes              danh sách lộ trình trong config.h\n"
+            " route <tên>         chạy cả lộ trình: plan tới thang → đi thang → plan tầng đích (ROBOT DI CHUYỂN)\n"
+            " trip <src> <dst>    chạy chuyến thang, vd: trip 0 1\n"
             " stop                dừng chuyến đang chạy (robot quit)\n"
             " release             thôi giữ cửa thang\n"
             " --- thang từng bước (chỉ LoRa, robot không chạy; 'stop' để dừng) ---\n"
@@ -140,6 +142,15 @@ namespace
                 logf("Cú pháp: trip <src> <dst>  (xem 'floors')");
             else
                 Trip::start(std::atoi(a1), std::atoi(a2));
+        }
+        else if (!std::strcmp(cmd, "routes"))
+            Trip::listRoutes();
+        else if (!std::strcmp(cmd, "route"))
+        {
+            if (!rest[0])
+                logf("Cú pháp: route <tên>   (xem 'routes')");
+            else
+                Trip::route(rest);
         }
         else if (!std::strcmp(cmd, "stop"))
             Trip::stop();

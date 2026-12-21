@@ -101,3 +101,28 @@ inline constexpr FloorCfg FLOORS[] = {
     {"Building A10_1", 1, "EL_IN", "EL_OUT", 2.89f, 0.10f, 177.0f},
 };
 inline constexpr int FLOOR_COUNT = sizeof(FLOORS) / sizeof(FLOORS[0]);
+
+// ---------------- Lộ trình (lệnh 'route <tên>', xem 'routes') ----------------
+// 1 lộ trình = [plan_before trên bản đồ src] → chuyến thang src → dst → [plan_after trên bản đồ dst]
+//  name        : tên gõ trong lệnh 'route' (không dấu cách)
+//  src, dst    : chỉ số tầng trong FLOORS[] ở trên (0 = dòng đầu)
+//  plan_before : plan trên bản đồ src, đưa robot từ chỗ đang đứng tới trước cửa thang.
+//                "" = bỏ qua (robot phải đứng sẵn trước cửa thang)
+//  plan_after  : plan trên bản đồ dst, chạy sau khi robot ra khỏi thang (vd: đi tới khu làm việc).
+//                "" = bỏ qua (robot dừng ngay ngoài cửa thang)
+// Robot phải đang ở bản đồ src khi bắt đầu.
+struct RouteCfg
+{
+    const char *name;
+    int src;
+    const char *plan_before;
+    int dst;
+    const char *plan_after;
+};
+
+inline constexpr RouteCfg ROUTES[] = {
+    // Quy trình: EL_WAIT tới cửa thang → gọi thang → EL_IN → thang chạy → đổi map, định vị → EL_OUT → nhả thang
+    {"12A_A10", 0, "EL_WAIT", 1, ""},
+    {"A10_12A", 1, "EL_WAIT", 0, ""},
+};
+inline constexpr int ROUTE_COUNT = sizeof(ROUTES) / sizeof(ROUTES[0]);
