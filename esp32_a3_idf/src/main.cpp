@@ -14,6 +14,7 @@
 #include "Net.h"
 #include "RobotApi.h"
 #include "Trip.h"
+#include "Web.h"
 #include "nvs_flash.h"
 
 extern "C" void app_main()
@@ -32,6 +33,8 @@ extern "C" void app_main()
         logf("⚠ Không khởi động được %s", Net::linkName());
     Trip::begin();
     Console::begin();
+    if (WEB_AP_ENABLE)
+        Web::begin();
 
     logf("Chờ mạng %s tới robot %s…", Net::linkName(), ROBOT_HOST);
     while (!Net::waitUp(20000))

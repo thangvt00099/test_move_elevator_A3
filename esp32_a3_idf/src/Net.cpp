@@ -9,11 +9,11 @@
 #include "esp_netif.h"
 #include "freertos/event_groups.h"
 
+#include "esp_mac.h"
+#include "esp_wifi.h"
 #if ROBOT_LINK_ETHERNET
 #include "esp_eth.h"
 #include "esp_eth_mac_esp.h"
-#else
-#include "esp_wifi.h"
 #endif
 
 namespace
@@ -127,6 +127,66 @@ namespace
              ETH_CLOCK_FROM_OSC ? "vào IO0 từ OSC1" : "ra IO17");
         return true;
     }
+#endif
+
+    // ---------------- WiFi phát cho web điều khiển (SoftAP) ----------------
+    void onAp(void *, esp_event_base_t, int32_t id, void *data)
+    {
+        if (id == WIFI_EVENT_AP_STACONNECTED)
+        {
+            auto *e = static_cast<wifi_event_ap_staconnected_t *>(data);
+            logf("WiFi phát: có máy vào (" MACSTR ")", MAC2STR(e->mac));
+        }
+        else if (id == WIFI_EVENT_AP_STADISCONNECTED)
+        {
+            auto *e = static_cast<wifi_event_ap_stadisconnected_t *>(data);
+            logf("WiFi phát: máy rời (" MACSTR ")", MAC2STR(e->mac));
+        }
+    }
+
+    // Tạo netif + cấu hình AP (gọi sau esp_wifi_init, trước esp_wifi_start)
+    void configAp()
+    {
+        esp_netif_create_default_wifi_ap();
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STACONNECTED, onAp, nullptr);
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED, onAp, nullptr);
+        wifi_config_t ac{};
+        std::strncpy(reinterpret_cast<char *>(ac.ap.ssid), WEB_AP_SSID, sizeof(ac.ap.ssid));
+        ac.ap.ssid_len = std::strlen(WEB_AP_SSID);
+        std::strncpy(reinterpret_cast<char *>(ac.ap.password), WEB_AP_PASS, sizeof(ac.ap.password));
+        ac.ap.channel = WEB_AP_CHANNEL;
+        ac.ap.max_connection = 4;
+        ac.ap.authmode = std::strlen(WEB_AP_PASS) >= 8 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+        esp_wifi_set_config(WIFI_IF_AP, &ac);
+    }
+
+    void logAp()
+    {
+        logf("WiFi phát: '%s' (%s) – mở http://192.168.4.1", WEB_AP_SSID,
+             std::strlen(WEB_AP_PASS) >= 8 ? "có mật khẩu" : "KHÔNG mật khẩu – mật khẩu phải >= 8 ký tự");
+    }
+
+#if ROBOT_LINK_ETHERNET
+    bool startApOnly()
+    {
+        wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+        if (esp_wifi_init(&init) != ESP_OK)
+        {
+            logf("WiFi phát: không khởi tạo được WiFi");
+            return false;
+        }
+        esp_wifi_set_storage(WIFI_STORAGE_RAM);
+        esp_wifi_set_mode(WIFI_MODE_AP);
+        configAp();
+        esp_wifi_set_ps(WIFI_PS_NONE);
+        if (esp_wifi_start() != ESP_OK)
+        {
+            logf("WiFi phát: không bật được");
+            return false;
+        }
+        logAp();
+        return true;
+    }
 #else
     void onWifi(void *, esp_event_base_t, int32_t id, void *)
     {
@@ -153,11 +213,16 @@ namespace
         wifi_config_t wc{};
         std::strncpy(reinterpret_cast<char *>(wc.sta.ssid), WIFI_SSID, sizeof(wc.sta.ssid));
         std::strncpy(reinterpret_cast<char *>(wc.sta.password), WIFI_PASS, sizeof(wc.sta.password));
-        esp_wifi_set_mode(WIFI_MODE_STA);
+        esp_wifi_set_storage(WIFI_STORAGE_RAM);
+        esp_wifi_set_mode(WEB_AP_ENABLE ? WIFI_MODE_APSTA : WIFI_MODE_STA);
         esp_wifi_set_config(WIFI_IF_STA, &wc);
+        if (WEB_AP_ENABLE)
+            configAp();
         esp_wifi_set_ps(WIFI_PS_NONE); // tắt tiết kiệm điện để phản hồi nhanh
         esp_wifi_start();
         logf("WiFi: đang kết nối '%s'", WIFI_SSID);
+        if (WEB_AP_ENABLE)
+            logAp();
         return true;
     }
 #endif
@@ -171,7 +236,10 @@ namespace Net
         esp_netif_init();
         esp_event_loop_create_default();
 #if ROBOT_LINK_ETHERNET
-        return startEthernet();
+        bool ok = startEthernet();
+        if (WEB_AP_ENABLE)
+            startApOnly(); // web vẫn chạy được dù Ethernet lỗi – để xem log
+        return ok;
 #else
         return startWifi();
 #endif

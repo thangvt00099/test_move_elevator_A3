@@ -20,7 +20,9 @@ Logic chuyến đi lấy từ `test_elevator.py` (đã chạy thật). API robot
 | `src/RobotApi.cpp` | Đăng nhập/token, GET/POST/PUT, đọc log robot, `planIssued`, `quit`, đổi bản đồ, `initPoint` |
 | `src/Lift.cpp` | Driver SX1278 + giao thức module A: gói 8 byte, sid, gửi lại 3 lần, trạng thái/lỗi thang, giữ cửa |
 | `src/Trip.cpp` | Máy trạng thái 1 chuyến, xử lý lỗi |
-| `src/Console.cpp` | Lệnh gõ qua Serial Monitor |
+| `src/Console.cpp` | Lệnh gõ qua Serial Monitor (và hàng đợi lệnh chung cho web) |
+| `src/Web.cpp` | WiFi phát `A3-ESP32` + web điều khiển http://192.168.4.1 |
+| `src/Log.cpp` | Log Serial + bộ đệm 120 dòng cho web |
 
 ## Luồng 1 chuyến (`trip <src> <dst>`)
 
@@ -100,6 +102,21 @@ maps | plans [bản đồ] | switch <bản đồ> | locate [x y °] | run <plan>
 quit | charge | login | log on|off                                     (robot)
 reboot | help
 ```
+
+### Web điều khiển qua WiFi của ESP32
+
+Khi module nằm kín trong robot, không cắm USB được, thì điều khiển bằng web:
+
+1. Laptop hoặc điện thoại bắt WiFi **`A3-ESP32`**, mật khẩu `a3robot2026`. Muốn đổi mật khẩu thì thêm `#define WEB_AP_PASS "..."` vào `secrets.h`.
+2. Mở **http://192.168.4.1**.
+3. Trang hiện mạng robot, trạng thái thang (tầng, cửa, RSSI), cửa có đang giữ không, việc đang chạy, và log y như Serial.
+4. Các nút gửi đúng lệnh Serial: lộ trình (`route`), gọi/nhả thang, `ping`, `run`, `switch`, `locate`, `quit`, `charge`. Ô "gõ lệnh" ở cuối nhận mọi lệnh như Serial.
+5. Nút **■ DỪNG** gửi `stop`, chạy ngay cả khi đang có lệnh khác.
+
+ESP32 vẫn điều khiển robot qua **Ethernet**; WiFi chỉ dùng cho laptop. Tắt bằng `WEB_AP_ENABLE 0` trong `config.h`.
+
+> ⚠ Board lắp R1: bật WiFi cùng Ethernet có thể làm Ethernet chập chờn (errata ESP32). Nếu log hay báo `Ethernet: mất link` thì đặt `WEB_AP_ENABLE 0` và báo lại.
+> Công suất WiFi đang hạ xuống 10 dBm (`CONFIG_ESP_PHY_MAX_WIFI_TX_POWER` trong `sdkconfig.defaults`, để tránh brownout khi cấp nguồn USB). Nếu sóng yếu khi robot đóng vỏ, có thể tăng lên khi đã có nguồn 5V đủ dòng.
 
 ### Lộ trình đầy đủ (`route`)
 

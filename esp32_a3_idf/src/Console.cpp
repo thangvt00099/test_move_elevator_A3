@@ -13,10 +13,13 @@
 #include "driver/uart.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 
 namespace
 {
+    constexpr int CMD_LEN = 96;
+    QueueHandle_t g_cmds;
 
     void help()
     {
@@ -234,6 +237,19 @@ namespace
             logf("Không hiểu lệnh '%s' – gõ 'help'", cmd);
     }
 
+    // Chạy lần lượt lệnh từ Serial và web
+    void execTask(void *)
+    {
+        char line[CMD_LEN];
+        for (;;)
+        {
+            if (xQueueReceive(g_cmds, line, portMAX_DELAY) != pdTRUE)
+                continue;
+            logf("> %s", line);
+            handle(line);
+        }
+    }
+
     void consoleTask(void *)
     {
         char line[96];
@@ -248,8 +264,7 @@ namespace
                 if (len)
                 {
                     line[len] = 0;
-                    std::printf("> %s\n", line);
-                    handle(line);
+                    Console::exec(line);
                     len = 0;
                 }
             }
@@ -269,8 +284,31 @@ namespace Console
 {
     void begin()
     {
+        g_cmds = xQueueCreate(4, CMD_LEN);
         uart_driver_install(UART_NUM_0, 512, 0, 0, nullptr, 0);
-        xTaskCreate(consoleTask, "console", 6144, nullptr, 4, nullptr);
+        xTaskCreate(execTask, "cmd", 8192, nullptr, 4, nullptr);
+        xTaskCreate(consoleTask, "console", 3072, nullptr, 4, nullptr);
         help();
+    }
+
+    bool exec(const char *line)
+    {
+        char buf[CMD_LEN];
+        std::snprintf(buf, sizeof(buf), "%s", line);
+        if (!buf[0])
+            return true;
+        if (!std::strcmp(buf, "stop"))
+        {
+            // dừng ngay, không chờ lệnh khác đang chạy trong hàng đợi
+            logf("> stop");
+            Trip::stop();
+            return true;
+        }
+        if (xQueueSend(g_cmds, buf, 0) != pdTRUE)
+        {
+            logf("Đang bận lệnh trước – bỏ qua '%s'", buf);
+            return false;
+        }
+        return true;
     }
 } // namespace Console

@@ -7,6 +7,17 @@
 
 #include "secrets.h" // WIFI_SSID, WIFI_PASS, ROBOT_PASSWORD (mẫu: secrets.example.h)
 
+// ---------------- WiFi phát của ESP32 + web điều khiển ----------------
+// Laptop/điện thoại bắt WiFi WEB_AP_SSID rồi mở http://192.168.4.1 để gọi lệnh (robot vẫn điều khiển qua Ethernet).
+// 0 = tắt WiFi phát. Lưu ý: board lắp R1 (ESP32 phát xung Ethernet ra IO17) – bật WiFi có thể làm Ethernet
+// chập chờn (errata ESP32): nếu thấy "Ethernet: mất link" lặp lại thì báo lại / đặt 0.
+#define WEB_AP_ENABLE 1
+#define WEB_AP_SSID "A3-ESP32"
+#ifndef WEB_AP_PASS
+#define WEB_AP_PASS "a3robot2026" // ít nhất 8 ký tự; muốn đổi thì #define WEB_AP_PASS trong secrets.h
+#endif
+#define WEB_AP_CHANNEL 6 // khi ROBOT_LINK_ETHERNET = 0, kênh tự theo WiFi robot
+
 // ---------------- Đường mạng tới robot ----------------
 // 1 = Ethernet (cổng RJ45 trên module, dùng khi lắp trên robot)
 // 0 = WiFi phát của robot (để thử trên bàn khi chưa cắm Ethernet)
