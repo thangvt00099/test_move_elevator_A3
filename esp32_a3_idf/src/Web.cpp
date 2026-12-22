@@ -12,92 +12,12 @@
 #include "Net.h"
 #include "RobotApi.h"
 #include "Scripts.h"
-#include "WebBlocks.h"
+#include "WebUi.h"
 #include "Trip.h"
 #include "esp_http_server.h"
 
 namespace
 {
-    // ---------------- Trang HTML ----------------
-    const char PAGE[] = R"HTML(<!DOCTYPE html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Robot A3 – ESP32</title>
-<style>
-:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mut:#667085;--line:#d9dde3;--acc:#1f6feb;--red:#d1242f;--ok:#1a7f37;--warn:#9a6700}
-*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-header{position:sticky;top:0;z-index:2;background:var(--ink);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-header h1{font-size:16px;margin:0;flex:1}
-#stop{background:var(--red);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:700;font-size:16px}
-main{max-width:980px;margin:0 auto;padding:12px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
-section h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 8px}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px}.kv b{font-weight:600}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
-button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 12px;font-size:14px;cursor:pointer}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.go{background:var(--ok);border-color:var(--ok);color:#fff}
-button:active{transform:translateY(1px)}
-input{border:1px solid var(--line);border-radius:7px;padding:8px;font-size:14px;min-width:0;flex:1}
-.ok{color:var(--ok)}.bad{color:var(--red)}.warn{color:var(--warn)}
-#log{grid-column:1/-1}#logbox{height:340px;overflow:auto;background:#0d1117;color:#d6dde6;border-radius:8px;padding:8px;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap}
-.hint{color:var(--mut);font-size:13px}
-</style></head><body>
-<header><h1>Robot A3 – ESP32 thang máy</h1><a href="/blocks" style="color:#fff;font-weight:600">🧩 Ghép khối</a><span id="conn" class="hint">…</span><button id="stop" onclick="cmd('stop')">■ DỪNG</button></header>
-<main>
-<section><h2>Trạng thái</h2><div class="kv">
-<span>Mạng robot</span><b id="net">–</b>
-<span>Thang</span><b id="lift">–</b>
-<span>Giữ cửa</span><b id="hold">–</b>
-<span>Việc</span><b id="step">–</b>
-</div><div class="row"><button onclick="cmd('status')">Đọc trạng thái robot</button><button onclick="cmd('floors')">Kiểm tra map/plan</button></div></section>
-
-<section><h2>Lộ trình (robot di chuyển)</h2><div id="routes" class="row"></div>
-<p class="hint">Robot phải đang ở bản đồ tầng xuất phát. Bấm ■ DỪNG để dừng giữa chừng.</p></section>
-
-<section><h2>Thang máy (chỉ LoRa)</h2>
-<div class="row" id="floors"></div>
-<div class="row"><input id="fl" type="number" placeholder="tầng"><button class="pri" onclick="v('fl')&&ask('Gọi thang THẬT tới tầng '+v('fl')+' và giữ cửa?')&&cmd('goithang '+v('fl'))">Gọi thang + giữ cửa</button></div>
-<div class="row"><button class="pri" onclick="cmd('nhathang')">Nhả thang</button><button onclick="cmd('ping')">Ping</button><button onclick="cmd('open')">Mở cửa</button><button onclick="cmd('close')">Đóng cửa</button><button onclick="cmd('hold')">Giữ cửa</button><button onclick="cmd('release')">Thôi giữ</button></div></section>
-
-<section><h2>Robot (API)</h2>
-<div class="row"><button onclick="cmd('maps')">Danh sách map</button><button onclick="cmd('plans')">Plan map hiện tại</button></div>
-<div class="row"><input id="plan" placeholder="tên plan, vd EL_WAIT"><button class="pri" onclick="ask('Robot sẽ chạy plan '+v('plan')+'?')&&cmd('run '+v('plan'))">Chạy plan</button></div>
-<div class="row"><input id="map" placeholder="tên bản đồ"><button onclick="v('map')&&cmd('switch '+v('map'))">Đổi map</button></div>
-<div class="row"><button onclick="cmd('locate')">Định vị ở cabin</button><button onclick="cmd('quit')">Dừng nhiệm vụ (quit)</button><button onclick="ask('Robot về sạc?')&&cmd('charge')">Về sạc</button></div></section>
-
-<section id="log"><h2>Log</h2><div id="logbox"></div>
-<div class="row"><input id="raw" placeholder="gõ lệnh như Serial, vd: help" onkeydown="if(event.key=='Enter'){cmd(this.value);this.value=''}"><button onclick="cmd(v('raw'));q('raw').value=''">Gửi</button></div></section>
-</main>
-<script>
-const q=id=>document.getElementById(id),v=id=>q(id).value.trim(),ask=m=>confirm(m);
-let since=0,built=false;
-async function cmd(c){if(!c)return;try{const r=await fetch('/api/cmd',{method:'POST',body:c});if(!r.ok)alert(await r.text())}catch(e){alert('Mất kết nối tới ESP32')}poll()}
-function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function build(s){
- q('routes').innerHTML=s.routes.map(r=>`<button class="go" data-r="${r.name}">▶ ${r.name}</button><span class="hint">${esc(r.desc)}</span>`).join('<br>')||'<span class="hint">Chưa có lộ trình trong config.h</span>';
- q('routes').querySelectorAll('button').forEach(b=>b.onclick=()=>ask('Chạy lộ trình '+b.dataset.r+'? Robot sẽ di chuyển và gọi thang thật.')&&cmd('route '+b.dataset.r));
- q('floors').innerHTML=s.floors.map(f=>f.lift>-128?`<button data-f="${f.lift}">${esc(f.name)} (tầng ${f.lift})</button>`:'').join('');
- q('floors').querySelectorAll('button').forEach(b=>b.onclick=()=>ask('Gọi thang THẬT tới tầng '+b.dataset.f+' và giữ cửa?')&&cmd('goithang '+b.dataset.f));
- built=true}
-async function poll(){
- try{
-  const s=await (await fetch('/api/state')).json();
-  if(!built)build(s);
-  q('net').innerHTML=s.net?`<span class="ok">${s.link} ${s.ip}</span>${s.login?'':' <span class="warn">(chưa đăng nhập)</span>'}`:`<span class="bad">${s.link}: chưa có</span>`;
-  q('lift').innerHTML=!s.lift.radio?'<span class="bad">LoRa lỗi</span>':!s.lift.valid?'<span class="warn">chưa nghe được thang</span>':
-   `tầng ${s.lift.floor}, ${s.lift.motion}, cửa ${s.lift.door}, RSSI ${s.lift.rssi}`+(s.lift.alive?'':' <span class="bad">(MẤT TÍN HIỆU)</span>');
-  q('hold').innerHTML=s.hold?'<span class="warn">ĐANG GIỮ</span>':'không';
-  q('step').innerHTML=s.active?`<span class="warn">${esc(s.step)}</span>`:esc(s.step);
-  const l=await (await fetch('/api/log?since='+since)).json();
-  if(l.lines.length){const b=q('logbox'),end=b.scrollTop+b.clientHeight>=b.scrollHeight-20;
-   b.insertAdjacentHTML('beforeend',l.lines.map(x=>esc(x)).join('\n')+'\n');
-   if(b.childNodes.length>800)b.textContent=b.textContent.slice(-60000);
-   if(end)b.scrollTop=b.scrollHeight}
-  since=l.next;q('conn').textContent='● đã kết nối';q('conn').className='ok'
- }catch(e){q('conn').textContent='● mất kết nối';q('conn').className='bad'}
-}
-poll();setInterval(poll,1000);
-</script></body></html>)HTML";
-
     // ---------------- JSON ----------------
     struct Out
     {
@@ -138,15 +58,16 @@ poll();setInterval(poll,1000);
         return httpd_resp_send(req, s, len);
     }
 
+    // "/" và "/blocks" cùng 1 trang (trang tự mở mục Kịch bản khi đường dẫn là /blocks)
     esp_err_t onPage(httpd_req_t *req)
     {
         httpd_resp_set_type(req, "text/html; charset=utf-8");
-        return httpd_resp_send(req, PAGE, sizeof(PAGE) - 1);
+        return httpd_resp_send(req, UI_PAGE, sizeof(UI_PAGE) - 1);
     }
 
     esp_err_t onState(httpd_req_t *req)
     {
-        static char buf[2048];
+        static char buf[3072];
         Out o{buf, sizeof(buf)};
         LiftStatus s = Lift::status();
         o.add("{\"net\":%s,\"link\":", Net::isUp() ? "true" : "false");
@@ -160,7 +81,20 @@ poll();setInterval(poll,1000);
         o.str(Lift::motionText(s.motion));
         o.add(",\"door\":");
         o.str(Lift::doorText(s.door));
-        o.add("},\"hold\":%s,\"active\":%s,\"step\":", Lift::holdingDoor() ? "true" : "false",
+        o.add(",\"age\":%lld,\"errs\":[", s.valid ? (long long)(nowMs() - s.status_ms) : -1LL);
+        {
+            LiftError e[4];
+            int n = Lift::errorsSince(0, e, 4);
+            for (int i = 0; i < n; i++)
+            {
+                o.add("%s{\"code\":", i ? "," : "");
+                o.str(e[i].code);
+                o.add(",\"text\":");
+                o.str(Lift::errorText(e[i].code));
+                o.add(",\"ago\":%lld}", (long long)((nowMs() - e[i].at_ms) / 1000));
+            }
+        }
+        o.add("]},\"hold\":%s,\"active\":%s,\"step\":", Lift::holdingDoor() ? "true" : "false",
               Trip::active() ? "true" : "false");
         o.str(Trip::step());
         o.add(",\"floors\":[");
@@ -251,12 +185,6 @@ poll();setInterval(poll,1000);
     }
 
     char g_big[SCRIPT_STORE_MAX + 64]; // body lớn (httpd chỉ có 1 task → dùng chung)
-
-    esp_err_t onBlocksPage(httpd_req_t *req)
-    {
-        httpd_resp_set_type(req, "text/html; charset=utf-8");
-        return httpd_resp_send(req, BLOCKS_PAGE, sizeof(BLOCKS_PAGE) - 1);
-    }
 
     esp_err_t onScriptsGet(httpd_req_t *req)
     {
@@ -394,7 +322,7 @@ namespace Web
             {"/api/state", HTTP_GET, onState, nullptr},
             {"/api/log", HTTP_GET, onLog, nullptr},
             {"/api/cmd", HTTP_POST, onCmd, nullptr},
-            {"/blocks", HTTP_GET, onBlocksPage, nullptr},
+            {"/blocks", HTTP_GET, onPage, nullptr},
             {"/api/scripts", HTTP_GET, onScriptsGet, nullptr},
             {"/api/scripts", HTTP_POST, onScriptsSave, nullptr},
             {"/api/script/run", HTTP_POST, onScriptRun, nullptr},
