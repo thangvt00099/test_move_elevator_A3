@@ -83,15 +83,18 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
 #palette{position:sticky;top:74px;max-height:calc(100vh - 92px);overflow:auto}
 .cat{margin:14px 0 6px;font-size:12px;font-weight:700;color:var(--mut);display:flex;align-items:center;gap:7px;text-transform:uppercase;letter-spacing:.04em}
 .cat:first-child{margin-top:0}.cat i{width:10px;height:10px;border-radius:3px}
-.blk{position:relative;color:#fff;border-radius:8px;padding:8px 10px 8px 12px;margin:7px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+.blk{position:relative;color:#fff;border-radius:8px;padding:8px 10px 8px 12px;margin:7px 0;display:flex;align-items:flex-start;gap:8px;
  font-weight:600;font-size:14px;box-shadow:0 2px 0 rgba(0,0,0,.16);cursor:grab;user-select:none}
 .blk::before{content:"";position:absolute;top:-5px;left:18px;width:22px;height:7px;border-radius:0 0 5px 5px;background:inherit}
 .blk.robot{background:var(--robot)}.blk.map{background:var(--map)}.blk.lift{background:var(--lift)}.blk.ctl{background:var(--ctl)}
 #pal .blk{font-size:13.5px}#pal .blk:hover{filter:brightness(1.06)}
 .blk input{border:0;border-radius:12px;padding:3px 9px;color:#0f172a;font-weight:500;min-width:0}
 .blk .no{background:rgba(0,0,0,.2);border-radius:10px;padding:0 7px;font-size:12px;min-width:22px;text-align:center}
+.blk .wn{flex-basis:100%;background:#fff1f2;color:#b91c1c;border-radius:6px;padding:3px 8px;font-size:12.5px;font-weight:600}
+.blk .wn:empty{display:none}.blk input.bad{box-shadow:0 0 0 2px #dc2626}
 .blk .ph{background:rgba(255,255,255,.9);color:#334155;border-radius:10px;padding:0 8px;font-size:12px}
-.blk .tools{margin-left:auto;display:flex;gap:3px;opacity:.75}.blk:hover .tools{opacity:1}
+.blk .bd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1;min-width:0;min-height:26px}
+.blk .tools{margin-left:auto;display:flex;gap:3px;opacity:.75;flex:none}.blk:hover .tools{opacity:1}
 .blk .tools button{background:rgba(255,255,255,.22);border:0;color:#fff;border-radius:6px;width:26px;height:24px;cursor:pointer}
 .blk.run{outline:3px solid #fde047;outline-offset:2px;animation:pulse 1s infinite}.blk.done{opacity:.6}.blk.done .no::after{content:" ✓"}
 .blk.err{outline:3px solid var(--bad);outline-offset:2px}
@@ -114,7 +117,7 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
  <div class="brand"><div class="logo">A3</div><div><b>Robot A3</b><small>ESP32 · thang máy</small></div></div>
  <nav id="nav">
   <a href="#home" data-p="home"><span class="ic">🏠</span>Tổng quan</a>
-  <a href="#blocks" data-p="blocks"><span class="ic">🧩</span>Kịch bản</a>
+  <a href="#blocks" data-p="blocks"><span class="ic">🧩</span>Lộ trình</a>
   <a href="#lift" data-p="lift"><span class="ic">🛗</span>Thang máy</a>
   <a href="#robot" data-p="robot"><span class="ic">🤖</span>Robot</a>
   <a href="#log" data-p="log"><span class="ic">📜</span>Log</a>
@@ -140,9 +143,9 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
    <div class="card stat"><div class="lbl">Việc đang chạy</div><div class="val" id="hJob">Rảnh</div><div class="sub" id="hJobS"></div><div class="bar"><i id="hBar"></i></div></div>
   </div>
   <div class="grid g32 mt">
-   <div class="card"><h3>▶ Chạy nhanh<span class="r"><a class="btn sm ghost" href="#blocks">Sửa kịch bản →</a></span></h3>
+   <div class="card"><h3>▶ Chạy nhanh<span class="r"><a class="btn sm ghost" href="#blocks">Sửa lộ trình →</a></span></h3>
     <div id="hScripts" class="list"></div>
-    <h3 class="mt">Lộ trình cố định (config.h)</h3><div id="hRoutes" class="list"></div></div>
+    <h3 class="mt">Lộ trình cố định (config.h)<span class="r hint">sửa / xoá trong config.h rồi nạp lại</span></h3><div id="hRoutes" class="list"></div></div>
    <div class="card"><h3>📜 Log gần đây<span class="r"><a class="btn sm ghost" href="#log">Xem tất cả →</a></span></h3>
     <div class="logv" id="hLog" style="height:330px"></div></div>
   </div>
@@ -159,13 +162,13 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
    <label class="btn sm">⬆ Nhập<input type="file" accept=".json" hidden onchange="importJson(this)"></label></span></div></div>
   <div class="bk mt">
    <div id="palette" class="card"><div id="pal"></div>
-    <p class="hint">Kéo khối vào kịch bản, hoặc bấm để thêm vào cuối. Kéo khối thả về đây để xoá.</p>
+    <p class="hint">Kéo khối vào lộ trình, hoặc bấm để thêm vào cuối. Kéo khối thả về đây để xoá.</p>
     <button class="btn sm" onclick="loadNames()">↻ Tải tên map/plan</button><p class="hint" id="namesInfo">Gợi ý tên khi gõ (ESP32 đăng nhập robot → web Allytool bị đăng xuất).</p></div>
    <div>
     <div class="card">
      <div class="runbar"><button class="btn go" id="bRun" onclick="run(false)">▶ Chạy</button><button class="btn" id="bStep" onclick="run(true)">⏭ Chạy từng khối</button>
       <span id="runStat" class="hint"></span></div>
-     <div class="hat">▶ Kịch bản <input id="name" oninput="rename(this.value)"></div>
+     <div class="hat">▶ Lộ trình <input id="name" oninput="rename(this.value)"></div>
      <div id="stack"></div><div class="dropend" id="dropend">Thả khối vào đây</div>
     </div>
     <div class="card mt"><h3>📜 Log</h3><div class="logv" id="bLog" style="height:190px"></div></div>
@@ -229,7 +232,7 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
 const q=id=>document.getElementById(id),val=id=>q(id).value.trim(),ask=m=>confirm(m);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
-const TITLES={home:'Tổng quan',blocks:'Kịch bản',lift:'Thang máy',robot:'Robot',log:'Log'};
+const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',log:'Log'};
 // ---------- điều hướng ----------
 function side(o){q('side').classList.toggle('open',o);q('scrim').classList.toggle('open',o)}
 function go(){let p=(location.hash||'').slice(1);if(location.pathname=='/blocks'&&!p)p='blocks';if(!TITLES[p])p='home';
@@ -285,6 +288,9 @@ async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps'
   q('dl-maps').innerHTML=names.maps.map(m=>`<option value="${esc(m.name)}">`).join('');
   const pl={};names.maps.forEach(m=>m.plans.forEach(p=>(pl[p]=pl[p]||[]).push(m.name)));
   q('dl-plans').innerHTML=Object.keys(pl).map(p=>`<option value="${esc(p)}" label="${esc(pl[p].join(', '))}">`).join('');
+  document.querySelectorAll('datalist[data-pm]').forEach(e=>e.remove());
+  names.maps.forEach((m,k)=>{const d=document.createElement('datalist');d.id='dl-p-'+k;d.dataset.pm=1;d.innerHTML=m.plans.map(p=>`<option value="${esc(p)}">`).join('');document.body.appendChild(d)});
+  if(S())render();
   q('namesInfo').textContent=`Robot đang ở: ${names.current||'?'} · ${names.maps.length} bản đồ, ${Object.keys(pl).length} tên plan`;
   q('rMaps').innerHTML=names.maps.map(m=>{const c=m.name==names.current;return`<div class="maprow ${c?'cur':''}"><div class="hd"><b>🗺 ${esc(m.name)}</b>${c?'<span class="chip acc">Đang dùng</span>':
    `<button class="btn sm" data-sw="${esc(m.name)}">Đổi sang</button>`}</div><div class="plans">${m.plans.length?m.plans.map(p=>`<span class="pl">${esc(p)}${c?`<button title="Chạy" data-run="${esc(p)}">▶</button>`:''}</span>`).join(''):'<span class="hint">Không có plan</span>'}</div></div>`}).join('')||'<div class="empty">Robot chưa có bản đồ</div>';
@@ -294,19 +300,21 @@ async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps'
 // ---------- kịch bản ghép khối ----------
 const CAT={robot:'Robot',map:'Bản đồ',lift:'Thang máy',ctl:'Điều khiển'};
 const DEF={
- plan:{c:'robot',p:['Chạy plan',{f:'a',l:'plans',w:9}],d:{a:''}},charge:{c:'robot',p:['Về sạc']},quit:{c:'robot',p:['Dừng nhiệm vụ robot']},
+ plan:{c:'robot',p:['Chạy plan',{f:'a',l:'plans',w:9},'trên bản đồ',{f:'m',l:'maps',w:10}],d:{a:'',m:''}},charge:{c:'robot',p:['Về sạc']},quit:{c:'robot',p:['Dừng nhiệm vụ robot']},
  switch:{c:'map',p:['Đổi bản đồ',{f:'a',l:'maps',w:11}],d:{a:''}},loccab:{c:'map',p:['Định vị tại cabin']},
  locxy:{c:'map',p:['Định vị x',{f:'x',n:1,w:4},'y',{f:'y',n:1,w:4},'hướng',{f:'yaw',n:1,w:4},'°'],d:{x:0,y:0,yaw:0}},
  call:{c:'lift',p:['Gọi thang tới tầng',{f:'n',n:1,w:3},'→ chờ mở → giữ cửa'],d:{n:1}},free:{c:'lift',p:['Nhả thang (thôi giữ + đóng)']},
  ping:{c:'lift',p:['Ping thang']},hold:{c:'lift',p:['Giữ cửa']},release:{c:'lift',p:['Thôi giữ cửa']},open:{c:'lift',p:['Mở cửa']},close:{c:'lift',p:['Đóng cửa']},
  wait:{c:'ctl',p:['Chờ',{f:'n',n:1,w:3},'giây'],d:{n:5}},pause:{c:'ctl',p:['⏸ Chờ bấm Tiếp tục']},log:{c:'ctl',p:['Ghi log',{f:'a',w:12}],d:{a:''}}};
-const SAMPLE={name:'12A_A10',blocks:[{t:'plan',a:'EL_WAIT'},{t:'call',n:13},{t:'plan',a:'EL_IN'},{t:'free'},{t:'call',n:1},
- {t:'switch',a:'Building A10_1'},{t:'loccab'},{t:'wait',n:5},{t:'plan',a:'EL_OUT'},{t:'free'}]};
+const SAMPLE={name:'12A_A10',blocks:[{t:'plan',a:'EL_WAIT',m:'Building 12A'},{t:'call',n:13},{t:'plan',a:'EL_IN',m:'Building 12A'},{t:'free'},{t:'call',n:1},
+ {t:'switch',a:'Building A10_1'},{t:'loccab'},{t:'wait',n:5},{t:'plan',a:'EL_OUT',m:'Building A10_1'},{t:'free'}]};
 const S=()=>scripts[cur];
 function setDirty(v){dirty=v;q('dirty').innerHTML=v?'<span class="chip warn">● Chưa lưu</span>':'<span class="chip ok">Đã lưu</span>'}
-function blockHtml(b,i){const d=DEF[b.t];if(!d)return'';let h=i==null?'':`<span class="no">${i+1}</span>`;
+function blockHtml(b,i){const d=DEF[b.t];if(!d)return'';let h=i==null?'<span class="bd">':`<span class="bd"><span class="no">${i+1}</span>`;
  for(const p of d.p){if(typeof p=='string'){h+=`<span>${esc(p)}</span>`;continue}
-  h+=i==null?'<span class="ph">…</span>':`<input data-i="${i}" data-f="${p.f}" ${p.n?'type="number" step="any"':''} ${p.l?`list="dl-${p.l}"`:''} style="width:${p.w+1.5}em" value="${esc(b[p.f]??'')}">`}
+  h+=i==null?'<span class="ph">…</span>':`<input data-i="${i}" data-f="${p.f}" ${p.n?'type="number" step="any"':''} ${p.l?`list="${p.f=='a'&&b.t=='plan'?planList(b.m):'dl-'+p.l}"`:''} style="width:${p.w+1.5}em" value="${esc(b[p.f]??'')}">`}
+ if(i!=null&&b.t=='plan')h+=`<span class="wn" data-w="${i}"></span>`;
+ h+='</span>';
  if(i!=null)h+=`<span class="tools"><button title="Lên" data-a="up" data-i="${i}">↑</button><button title="Xuống" data-a="down" data-i="${i}">↓</button><button title="Nhân bản" data-a="dup" data-i="${i}">⧉</button><button title="Xoá" data-a="del" data-i="${i}">✕</button></span>`;
  return h}
 function palette(){let h='';for(const c in CAT){h+=`<div class="cat"><i style="background:var(--${c})"></i>${CAT[c]}</div>`;
@@ -318,11 +326,24 @@ function selList(){q('sel').innerHTML=scripts.map((s,i)=>`<option value="${i}" $
 function render(){selList();q('name').value=S().name;const sk=q('stack');
  sk.innerHTML=S().blocks.map((b,i)=>`<div class="blk ${DEF[b.t]?DEF[b.t].c:'ctl'}" draggable="true" data-i="${i}">${blockHtml(b,i)}</div>`).join('');
  sk.querySelectorAll('.blk').forEach(e=>e.ondragstart=ev=>{if(ev.target.tagName=='INPUT'){ev.preventDefault();return}ev.dataTransfer.setData('text','move:'+e.dataset.i)});
- sk.querySelectorAll('input').forEach(e=>e.oninput=()=>{S().blocks[e.dataset.i][e.dataset.f]=e.type=='number'?(e.value===''?'':Number(e.value)):e.value;setDirty(true);paintRun()});
+ sk.querySelectorAll('input').forEach(e=>e.oninput=()=>{const b=S().blocks[e.dataset.i];b[e.dataset.f]=e.type=='number'?(e.value===''?'':Number(e.value)):e.value;
+  if(b.t=='plan'&&e.dataset.f=='m'){const a=sk.querySelector(`input[data-i="${e.dataset.i}"][data-f="a"]`);if(a)a.setAttribute('list',planList(b.m))}
+  setDirty(true);hints();paintRun()});
  sk.querySelectorAll('button[data-a]').forEach(e=>e.onclick=()=>{const i=+e.dataset.i,B=S().blocks,a=e.dataset.a;
   if(a=='up'&&i>0)[B[i-1],B[i]]=[B[i],B[i-1]];if(a=='down'&&i<B.length-1)[B[i+1],B[i]]=[B[i],B[i+1]];
   if(a=='dup')B.splice(i+1,0,JSON.parse(JSON.stringify(B[i])));if(a=='del')B.splice(i,1);setDirty(true);render()});
- paintRun();renderHomeScripts()}
+ hints();paintRun();renderHomeScripts()}
+// Plan theo bản đồ: datalist riêng từng bản đồ (sau khi tải tên từ robot)
+function planList(m){if(names){const k=names.maps.findIndex(x=>x.name==m);if(k>=0)return'dl-p-'+k}return'dl-plans'}
+// Lần theo bản đồ robot qua từng khối: gợi ý ô bản đồ trống, cảnh báo khi ghi sai bản đồ / plan không có
+function hints(){let map=names?names.current:'';const B=S().blocks,sk=q('stack');
+ B.forEach((b,i)=>{if(b.t=='switch'&&b.a)map=b.a;if(b.t!='plan')return;
+  const mi=sk.querySelector(`input[data-i="${i}"][data-f="m"]`),ai=sk.querySelector(`input[data-i="${i}"][data-f="a"]`),w=sk.querySelector(`[data-w="${i}"]`);if(!mi||!w)return;
+  mi.placeholder=map?map+' (tự)':'bản đồ hiện tại';let msg='';
+  if(b.m&&map&&b.m!=map)msg=`⚠ Lúc này robot ở “${map}”, không phải “${b.m}” – thêm khối Đổi bản đồ phía trên?`;
+  else if(names&&b.a){const mm=names.maps.find(x=>x.name==(b.m||map));if(mm&&!mm.plans.includes(b.a))msg=`⚠ Bản đồ “${mm.name}” không có plan “${b.a}”`;
+   else if(b.m&&!names.maps.some(x=>x.name==b.m))msg=`⚠ Robot không có bản đồ “${b.m}”`}
+  w.textContent=msg;mi.classList.toggle('bad',!!msg&&msg.includes('bản đồ “'+b.m));ai&&ai.classList.toggle('bad',msg.includes('plan'))})}
 function dropIndex(y){const els=[...q('stack').querySelectorAll('.blk')];for(let i=0;i<els.length;i++){const r=els[i].getBoundingClientRect();if(y<r.top+r.height/2)return i}return els.length}
 function showIns(at){q('stack').querySelectorAll('.ins').forEach(e=>e.remove());if(at==null)return;const els=q('stack').querySelectorAll('.blk'),d=document.createElement('div');d.className='ins';
  if(at<els.length)q('stack').insertBefore(d,els[at]);else q('stack').appendChild(d)}
@@ -335,22 +356,31 @@ q('palette').ondragover=ev=>ev.preventDefault();
 q('palette').ondrop=ev=>{ev.preventDefault();const s=ev.dataTransfer.getData('text');if(s.startsWith('move:')){S().blocks.splice(+s.slice(5),1);setDirty(true);render()}};
 function pick(i){cur=+i;render()}
 function uniq(n){let k=n,i=2;while(scripts.some(s=>s.name==k))k=n+'_'+i++;return k}
-function addScript(){const n=prompt('Tên kịch bản:',uniq('kich_ban'));if(!n)return;scripts.push({name:uniq(n.trim()),blocks:[]});cur=scripts.length-1;setDirty(true);render()}
+function addScript(){const n=prompt('Tên lộ trình:',uniq('kich_ban'));if(!n)return;scripts.push({name:uniq(n.trim()),blocks:[]});cur=scripts.length-1;setDirty(true);render()}
 function dupScript(){const c=JSON.parse(JSON.stringify(S()));c.name=uniq(c.name);scripts.push(c);cur=scripts.length-1;setDirty(true);render()}
-function delScript(){if(!ask('Xoá kịch bản '+S().name+'? (bấm Lưu để xoá hẳn trên ESP32)'))return;scripts.splice(cur,1);if(!scripts.length)scripts.push({name:'kich_ban',blocks:[]});cur=0;setDirty(true);render()}
+function delScript(){if(!ask('Xoá lộ trình '+S().name+'? (bấm Lưu để xoá hẳn trên ESP32)'))return;scripts.splice(cur,1);if(!scripts.length)scripts.push({name:'kich_ban',blocks:[]});cur=0;setDirty(true);render()}
 function rename(v){S().name=v;setDirty(true);selList();renderHomeScripts()}
-function clean(s){return{name:s.name.trim(),blocks:s.blocks.map(b=>{const o={t:b.t};for(const k of['a','n','x','y','yaw'])if(k in b)o[k]=b[k];return o})}}
+function clean(s){return{name:s.name.trim(),blocks:s.blocks.map(b=>{const o={t:b.t};for(const k of['a','m','n','x','y','yaw'])if(k in b&&!(k=='m'&&b[k]===''))o[k]=b[k];return o})}}
 async function save(){try{await post('/api/scripts',{scripts:scripts.map(clean)});setDirty(false);renderHomeScripts()}catch(e){alert('Chưa lưu: '+e.message)}}
 function exportJson(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({scripts:scripts.map(clean)},null,1)],{type:'application/json'}));a.download='kich_ban_a3.json';a.click()}
 function importJson(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!Array.isArray(d.scripts))throw 0;
  for(const s of d.scripts){s.name=uniq(s.name||'nhap');scripts.push(s)}cur=scripts.length-1;setDirty(true);render()}catch(e){alert('File không đúng định dạng')}});inp.value=''}
-async function runScript(s,step){if(!s.blocks.length)return alert('Kịch bản chưa có khối');
- if(!ask(`${step?'Chạy TỪNG KHỐI':'Chạy'} kịch bản "${s.name}"? Robot có thể di chuyển và gọi thang thật.`))return;
+async function runScript(s,step){if(!s.blocks.length)return alert('Lộ trình chưa có khối');
+ if(!ask(`${step?'Chạy TỪNG KHỐI':'Chạy'} lộ trình "${s.name}"? Robot có thể di chuyển và gọi thang thật.`))return;
  try{await post('/api/script/run',{name:s.name,step,blocks:s.blocks});runSig=JSON.stringify(s);poll()}catch(e){alert(e.message)}}
 function run(step){runScript(clean(S()),step)}
 function renderHomeScripts(){q('hScripts').innerHTML=scripts.filter(s=>s.blocks.length).map(s=>{const i=scripts.indexOf(s);
- return`<div class="li"><div class="grow"><div class="nm">${esc(s.name)}</div><div class="ds">${s.blocks.length} khối · ${esc(s.blocks.filter(b=>b.t=='plan').map(b=>b.a).join(' → ')||'—')}</div></div>
- <button class="btn sm" onclick="runScript(clean(scripts[${i}]),true)">⏭ Từng khối</button><button class="btn sm go" onclick="runScript(clean(scripts[${i}]),false)">▶ Chạy</button></div>`}).join('')||'<div class="empty">Chưa có kịch bản – tạo ở mục <a href="#blocks">Kịch bản</a></div>'}
+ return`<div class="li"><div class="grow"><div class="nm">${esc(s.name)}</div><div class="ds">${s.blocks.length} khối · ${esc(s.blocks.filter(b=>b.t=='plan').map(b=>b.a+(b.m?' @'+b.m:'')).join(' → ')||'—')}</div></div>
+ <button class="btn sm ghost" title="Sửa" onclick="cur=${i};render();location.hash='#blocks'">✎</button><button class="btn sm ghost" title="Xoá" onclick="delSaved(${i})">🗑</button>
+ <button class="btn sm" onclick="runScript(clean(scripts[${i}]),true)">⏭ Từng khối</button><button class="btn sm go" onclick="runScript(clean(scripts[${i}]),false)">▶ Chạy</button></div>`}).join('')||'<div class="empty">Chưa có lộ trình – tạo ở mục <a href="#blocks">Lộ trình</a></div>'}
+// Xoá 1 lộ trình: chỉ xoá đúng lộ trình đó trong bản đã lưu trên ESP32 (không lưu kèm các sửa đổi chưa lưu khác)
+async function delSaved(i){const name=scripts[i].name,ss=st&&st.script;
+ if(ss&&ss.active&&ss.name==name)return alert('Lộ trình đang chạy – bấm DỪNG trước');
+ if(!ask(`Xoá lộ trình "${name}"? Không khôi phục được (trừ khi đã Xuất file).`))return;
+ try{const d=await (await fetch('/api/scripts')).json();const list=(d.scripts||[]).filter(s=>s.name!=name);
+  if(list.length!=(d.scripts||[]).length)await post('/api/scripts',{scripts:list});
+  scripts.splice(i,1);if(!scripts.length)scripts.push({name:'kich_ban',blocks:[]});if(cur>=scripts.length)cur=0;render()}
+ catch(e){alert('Chưa xoá được: '+e.message)}}
 function paintRun(){const els=q('stack').querySelectorAll('.blk');els.forEach(e=>e.classList.remove('run','done','err'));
  const ss=st&&st.script,busy=!!(st&&st.active);q('bRun').disabled=q('bStep').disabled=busy;
  if(!ss||!ss.ran){q('runStat').textContent='';return}

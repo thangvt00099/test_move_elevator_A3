@@ -98,6 +98,13 @@ namespace Scripts
                 if (std::strlen(a) >= sizeof(b.a))
                     return std::snprintf(err, en, "khối %d: tên dài quá %d ký tự", i, int(sizeof(b.a) - 1)), false;
                 std::snprintf(b.a, sizeof(b.a), "%s", a);
+                if (b.t == B_PLAN)
+                {
+                    const char *m = o["m"] | "";
+                    if (std::strlen(m) >= sizeof(b.m))
+                        return std::snprintf(err, en, "khối %d: tên bản đồ dài quá", i), false;
+                    std::snprintf(b.m, sizeof(b.m), "%s", m);
+                }
             }
             else if (ti->need == 'n')
             {
@@ -206,6 +213,8 @@ namespace Scripts
         const char *label = ti ? ti->label : "?";
         if (!ti || !ti->need)
             std::snprintf(out, n, "%s", label);
+        else if (b.t == B_PLAN && b.m[0])
+            std::snprintf(out, n, "%s '%s' (bản đồ '%s')", label, b.a, b.m);
         else if (ti->need == 'a')
             std::snprintf(out, n, "%s '%s'", label, b.a);
         else if (ti->need == 'n')

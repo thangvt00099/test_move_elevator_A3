@@ -141,7 +141,7 @@ Tạo lộ trình bằng cách ghép khối, **không cần sửa code hay nạp
 
 | Nhóm | Khối | Làm gì |
 |---|---|---|
-| 🤖 Robot | Chạy plan [tên] | Plan trên bản đồ hiện tại, xong tự hủy về sạc |
+| 🤖 Robot | Chạy plan [tên] trên bản đồ [map] | Xong tự hủy về sạc. Ô bản đồ để trống = bản đồ lúc đó (web hiện gợi ý "(tự)"). Có ghi bản đồ thì ESP32 kiểm tra robot đúng bản đồ đó mới chạy |
 | | Về sạc · Dừng nhiệm vụ robot | `task/action type=3` · `task/quit` |
 | 🗺 Bản đồ | Đổi bản đồ [tên] | Đổi map, chờ robot tự định vị |
 | | Định vị tại cabin · Định vị x y hướng | Vị trí cabin trong `config.h` (thử 8 vị trí lệch) · toạ độ tự chọn |
@@ -149,6 +149,8 @@ Tạo lộ trình bằng cách ghép khối, **không cần sửa code hay nạp
 | | Nhả thang | Thôi giữ + đóng cửa |
 | | Ping · Giữ cửa · Thôi giữ · Mở · Đóng | Lệnh lẻ |
 | ⏱ Điều khiển | Chờ [n] giây · Chờ bấm Tiếp tục · Ghi log | |
+
+**Khi soạn** (sau khi bấm "↻ Tải tên map/plan"), web lần theo bản đồ qua các khối "Đổi bản đồ": ô plan chỉ gợi ý plan của đúng bản đồ, và báo đỏ ngay trên khối nếu plan không có trên bản đồ đó hoặc ghi bản đồ khác với bản đồ robot đang ở (thiếu / sai thứ tự khối Đổi bản đồ).
 
 **Trước khi chạy**, ESP32 kiểm tra cả kịch bản: bản đồ trong khối "Đổi bản đồ" và plan trong khối "Chạy plan" (theo bản đồ tại vị trí khối đó) phải có trên robot. Sai thì báo khối nào sai, robot chưa di chuyển.
 

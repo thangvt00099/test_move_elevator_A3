@@ -8,7 +8,7 @@
 
 enum BlockType : uint8_t
 {
-    B_PLAN,      // chạy plan a (bản đồ hiện tại), chặn về sạc
+    B_PLAN,      // chạy plan a trên bản đồ m ("" = bản đồ hiện tại), chặn về sạc
     B_CHARGE,    // về sạc
     B_QUIT,      // dừng nhiệm vụ robot
     B_SWITCH,    // đổi bản đồ a
@@ -32,6 +32,7 @@ struct Block
     int n;
     float x, y, yaw;
     char a[48];
+    char m[48]; // B_PLAN: bản đồ chứa plan ("" = không ghi)
 };
 
 constexpr int SCRIPT_MAX_BLOCKS = 64;

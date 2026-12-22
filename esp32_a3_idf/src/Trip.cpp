@@ -802,6 +802,12 @@ namespace
             }
             else if (b.t == B_PLAN)
             {
+                if (b.m[0] && std::strcmp(b.m, map_name) != 0)
+                {
+                    g_sfailed = i;
+                    return fail("khối %d: plan '%s' ghi bản đồ '%s' nhưng lúc đó robot ở '%s' – thiếu / sai khối Đổi bản đồ?",
+                                i + 1, b.a, b.m, map_name);
+                }
                 int r = robot.findPlanId(map_id, b.a, id, sizeof(id));
                 if (r <= 0)
                 {
@@ -828,6 +834,14 @@ namespace
         {
         case B_PLAN:
         {
+            if (b.m[0])
+            {
+                char cur[40], cur_name[64];
+                if (!robot.currentMap(cur, sizeof(cur), cur_name, sizeof(cur_name)))
+                    return fail("không đọc được bản đồ hiện tại");
+                if (std::strcmp(cur_name, b.m) != 0)
+                    return fail("robot đang ở bản đồ '%s', plan '%s' cần bản đồ '%s'", cur_name, b.a, b.m);
+            }
             g_door_zone = Lift::holdingDoor(); // đang giữ cửa → robot có thể đi qua cửa thang
             bool ok = jobRunPlan(b.a);
             if (ok)
