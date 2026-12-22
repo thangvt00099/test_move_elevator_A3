@@ -55,7 +55,8 @@ public:
 private:
     int request(int method, const char *path, const char *body, JsonDocument &out, const JsonDocument *filter,
                 bool passive = false);
-    int perform(int method, const char *path, const char *body, bool retry_all);
+    // once = true: 1 lần, timeout ngắn, không thử lại, không ghi log (việc nền lúc rảnh – không giữ khoá lâu)
+    int perform(int method, const char *path, const char *body, bool retry_all, bool once = false);
     bool isSeen(const char *key) const;
     void markSeen(const char *key);
 

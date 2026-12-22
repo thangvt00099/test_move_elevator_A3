@@ -4,4 +4,6 @@
 namespace Console {
 void begin();
 bool exec(const char *line); // false nếu hàng đợi đầy
+// Lệnh đang chạy (rỗng nếu không) và số lệnh đang chờ – cho web hiển thị
+void busy(char *robot_cmd, int n1, char *lift_cmd, int n2, int &queued);
 }

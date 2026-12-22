@@ -20,7 +20,22 @@
 namespace
 {
     constexpr int CMD_LEN = 96;
-    QueueHandle_t g_cmds;
+    QueueHandle_t g_cmds;     // lệnh chung (robot, kịch bản…)
+    QueueHandle_t g_lift_cmds; // lệnh thang lẻ: chạy riêng, không phải chờ sau lệnh gọi robot
+    char g_running[2][CMD_LEN] = {};
+    portMUX_TYPE g_run_mux = portMUX_INITIALIZER_UNLOCKED;
+
+    bool isLiftCmd(const char *line)
+    {
+        static const char *const L[] = {"ping", "call", "open", "close", "clear"};
+        for (const char *w : L)
+        {
+            size_t n = std::strlen(w);
+            if (!std::strncmp(line, w, n) && (line[n] == 0 || line[n] == ' '))
+                return true;
+        }
+        return false;
+    }
 
     void help()
     {
@@ -250,15 +265,24 @@ namespace
     }
 
     // Chạy lần lượt lệnh từ Serial và web
-    void execTask(void *)
+    // arg: 0 = hàng lệnh chung, 1 = hàng lệnh thang
+    void execTask(void *arg)
     {
+        int k = int(intptr_t(arg));
+        QueueHandle_t qh = k ? g_lift_cmds : g_cmds;
         char line[CMD_LEN];
         for (;;)
         {
-            if (xQueueReceive(g_cmds, line, portMAX_DELAY) != pdTRUE)
+            if (xQueueReceive(qh, line, portMAX_DELAY) != pdTRUE)
                 continue;
             logf("> %s", line);
+            portENTER_CRITICAL(&g_run_mux);
+            std::memcpy(g_running[k], line, CMD_LEN);
+            portEXIT_CRITICAL(&g_run_mux);
             handle(line);
+            portENTER_CRITICAL(&g_run_mux);
+            g_running[k][0] = 0;
+            portEXIT_CRITICAL(&g_run_mux);
         }
     }
 
@@ -296,9 +320,11 @@ namespace Console
 {
     void begin()
     {
-        g_cmds = xQueueCreate(4, CMD_LEN);
+        g_cmds = xQueueCreate(3, CMD_LEN);
+        g_lift_cmds = xQueueCreate(3, CMD_LEN);
         uart_driver_install(UART_NUM_0, 512, 0, 0, nullptr, 0);
-        xTaskCreate(execTask, "cmd", 8192, nullptr, 4, nullptr);
+        xTaskCreate(execTask, "cmd", 8192, (void *)0, 4, nullptr);
+        xTaskCreate(execTask, "cmd_lift", 6144, (void *)1, 4, nullptr);
         xTaskCreate(consoleTask, "console", 3072, nullptr, 4, nullptr);
         help();
     }
@@ -316,11 +342,25 @@ namespace Console
             Trip::stop();
             return true;
         }
-        if (xQueueSend(g_cmds, buf, 0) != pdTRUE)
+        bool lift = isLiftCmd(buf);
+        if (xQueueSend(lift ? g_lift_cmds : g_cmds, buf, 0) != pdTRUE)
         {
-            logf("Đang bận lệnh trước – bỏ qua '%s'", buf);
+            char cur[CMD_LEN];
+            portENTER_CRITICAL(&g_run_mux);
+            std::memcpy(cur, g_running[lift ? 1 : 0], CMD_LEN);
+            portEXIT_CRITICAL(&g_run_mux);
+            logf("Đang bận ('%s' chưa xong, còn lệnh chờ) – bỏ qua '%s'", cur, buf);
             return false;
         }
         return true;
+    }
+
+    void busy(char *robot_cmd, int n1, char *lift_cmd, int n2, int &queued)
+    {
+        portENTER_CRITICAL(&g_run_mux);
+        std::snprintf(robot_cmd, n1, "%s", g_running[0]);
+        std::snprintf(lift_cmd, n2, "%s", g_running[1]);
+        portEXIT_CRITICAL(&g_run_mux);
+        queued = int(uxQueueMessagesWaiting(g_cmds) + uxQueueMessagesWaiting(g_lift_cmds));
     }
 } // namespace Console

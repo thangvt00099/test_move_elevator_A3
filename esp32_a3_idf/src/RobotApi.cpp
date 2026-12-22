@@ -111,7 +111,7 @@ JsonDocument RobotApi::baseFilter()
 // retry_all = true (GET): thử lại với mọi lỗi mạng.
 // retry_all = false (POST/PUT): chỉ thử lại khi KHÔNG kết nối được – request chắc chắn chưa tới robot,
 // tránh gửi trùng lệnh như planIssued.
-int RobotApi::perform(int method, const char *path, const char *body, bool retry_all)
+int RobotApi::perform(int method, const char *path, const char *body, bool retry_all, bool once)
 {
     char url[192];
     std::snprintf(url, sizeof(url), "http://%s:%d%s", ROBOT_HOST, ROBOT_PORT, path);
@@ -122,7 +122,7 @@ int RobotApi::perform(int method, const char *path, const char *body, bool retry
         esp_http_client_config_t cfg{};
         cfg.url = url;
         cfg.method = esp_http_client_method_t(method);
-        cfg.timeout_ms = ROBOT_HTTP_TIMEOUT;
+        cfg.timeout_ms = once ? 2500 : ROBOT_HTTP_TIMEOUT;
         cfg.event_handler = onHttp;
         cfg.user_data = &ctx;
         cfg.buffer_size = 2048;
@@ -159,6 +159,8 @@ int RobotApi::perform(int method, const char *path, const char *body, bool retry
                 logf("  %s %s: HTTP %d", methodName(method), path, status);
             return ctx.len;
         }
+        if (once)
+            return API_NET_ERR; // việc nền: lần sau thử lại, không giữ khoá API
         bool not_sent = err == ESP_ERR_HTTP_CONNECT;
         bool retry = retry_all || not_sent;
         if (!retry || nowMs() - t0 + 2000 > NET_RETRY_SECONDS * 1000LL)
@@ -230,7 +232,7 @@ int RobotApi::request(int method, const char *path, const char *body, JsonDocume
     }
     for (int attempt = 1; attempt <= 2; attempt++)
     {
-        int n = perform(method, path, body, method == HTTP_METHOD_GET);
+        int n = perform(method, path, body, method == HTTP_METHOD_GET, passive);
         if (n < 0)
             return n;
         out.clear();

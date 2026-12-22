@@ -105,6 +105,12 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
 .dropend{border:2px dashed var(--line);border-radius:10px;padding:14px;color:var(--mut);text-align:center;margin-top:8px;font-size:13px}
 .runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tb .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+/* thông báo */
+#toasts{position:fixed;right:18px;bottom:18px;z-index:40;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{background:#0f172a;color:#fff;border-radius:10px;padding:10px 14px;font-size:13.5px;max-width:min(420px,90vw);box-shadow:0 6px 20px rgba(15,23,42,.25);
+ animation:tin .15s ease-out}.toast.ok{background:#14532d}.toast.bad{background:#991b1b}
+@keyframes tin{from{transform:translateY(8px);opacity:0}}
+.btn.wait{opacity:.6;pointer-events:none}
 /* đáp ứng */
 #scrim{display:none}
 @media(max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g32{grid-template-columns:1fr}}
@@ -227,11 +233,11 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
     <button class="btn pri" onclick="cmd(val('raw'));q('raw').value=''">Gửi</button></div></div>
  </section>
 </div>
-<datalist id="dl-plans"></datalist><datalist id="dl-maps"></datalist>
+<div id="toasts"></div><datalist id="dl-plans"></datalist><datalist id="dl-maps"></datalist>
 <script>
 const q=id=>document.getElementById(id),val=id=>q(id).value.trim(),ask=m=>confirm(m);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
+let prevLift='',prevCmd='',st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
 const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',log:'Log'};
 // ---------- điều hướng ----------
 function side(o){q('side').classList.toggle('open',o);q('scrim').classList.toggle('open',o)}
@@ -240,7 +246,10 @@ function go(){let p=(location.hash||'').slice(1);if(location.pathname=='/blocks'
  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];side(false);drawLogs()}
 window.onhashchange=go;
 // ---------- gọi ESP32 ----------
-async function cmd(c){if(!c)return;try{const r=await fetch('/api/cmd',{method:'POST',body:c});if(!r.ok)alert(await r.text())}catch(e){alert('Mất kết nối tới ESP32')}setTimeout(poll,250)}
+function toast(m,k){const t=document.createElement('div');t.className='toast '+(k||'');t.textContent=m;q('toasts').appendChild(t);setTimeout(()=>t.remove(),k=='bad'?6000:3500)}
+async function cmd(c){if(!c)return;const b=document.activeElement&&document.activeElement.tagName=='BUTTON'?document.activeElement:null;
+ if(b){b.classList.add('wait');setTimeout(()=>b.classList.remove('wait'),1200)}
+ try{const r=await fetch('/api/cmd',{method:'POST',body:c});if(!r.ok)toast(await r.text(),'bad');else toast('Đã gửi: '+c)}catch(e){toast('Mất kết nối tới ESP32','bad')}setTimeout(poll,250)}
 async function post(url,body){const r=await fetch(url,{method:'POST',body:typeof body=='string'?body:JSON.stringify(body)});const t=await r.text();if(!r.ok)throw new Error(t);return t}
 async function cont(){await post('/api/script/cont','');poll()}
 function callFloor(f){if(f===''||f==null)return;if(ask('Gọi thang THẬT tới tầng '+f+' và giữ cửa?'))cmd('goithang '+f)}
@@ -267,6 +276,7 @@ function paint(){if(!st)return;const L=st.lift,ss=st.script;
  const chip=q('jobChip');let txt='Rảnh',c='',pct=0;
  if(ss&&ss.active){txt=ss.waiting?`⏸ ${ss.name}: chờ Tiếp tục (khối ${ss.block+1}/${ss.count})`:`▶ ${ss.name}: khối ${ss.block+1}/${ss.count}`;c=ss.waiting?'warn':'acc';pct=100*Math.max(0,ss.block)/ss.count}
  else if(st.active){txt='▶ '+st.step;c='acc'}
+ else if(st.cmd||st.liftCmd){txt='⏳ Đang chạy lệnh: '+[st.cmd,st.liftCmd].filter(x=>x).join(', ')+(st.queued?` (+${st.queued} chờ)`:'');c='acc'}
  else if(ss&&ss.ran&&ss.failed>=0){txt=`✘ ${ss.name}: lỗi ở khối ${ss.failed+1}`;c='bad'}
  else if(/lỗi/.test(st.step)){txt='✘ Việc trước lỗi – xem log';c='bad'}
  else if(/xong/.test(st.step)){txt='✔ Việc trước xong';c='ok'}
@@ -280,6 +290,9 @@ function paint(){if(!st)return;const L=st.lift,ss=st.script;
 async function poll(){try{st=await (await fetch('/api/state')).json();paint();
   const l=await (await fetch('/api/log?since='+since)).json();if(l.next<since)logs=[];
   if(l.lines.length){logs.push(...l.lines);if(logs.length>1500)logs=logs.slice(-1200);drawLogs()}since=l.next;
+  if(prevLift&&!st.liftCmd){const r=[...logs].reverse().find(x=>/Thang: .*→/.test(x));if(r){const m=r.replace(/^\[[^\]]*\]\s*/,'');toast(m,/→ OK/.test(m)?'ok':'bad')}}
+  if(prevCmd&&!st.cmd)toast('Xong: '+prevCmd);
+  prevLift=st.liftCmd;prevCmd=st.cmd;
   q('sConn').innerHTML='<i class="dot ok"></i>Đã kết nối'}
  catch(e){q('sConn').innerHTML='<i class="dot bad"></i>Mất kết nối'}}
 // ---------- robot: bản đồ & plan ----------

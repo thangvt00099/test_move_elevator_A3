@@ -125,7 +125,17 @@ namespace
               ss.active ? "true" : "false", ss.ran ? "true" : "false", ss.block, ss.count, ss.waiting ? "true" : "false",
               ss.failed);
         o.str(ss.name);
-        o.add("}}");
+        {
+            char rc[96], lc[96];
+            int queued = 0;
+            Console::busy(rc, sizeof(rc), lc, sizeof(lc), queued);
+            o.add("},\"cmd\":");
+            o.str(rc);
+            o.add(",\"liftCmd\":");
+            o.str(lc);
+            o.add(",\"queued\":%d", queued);
+        }
+        o.add("}");
         return sendJson(req, buf, o.len);
     }
 
@@ -297,7 +307,8 @@ namespace
         if (!Console::exec(line))
         {
             httpd_resp_set_status(req, "503 Service Unavailable");
-            return httpd_resp_sendstr(req, "ESP32 đang bận lệnh trước, thử lại sau");
+            httpd_resp_set_type(req, "text/plain; charset=utf-8");
+            return httpd_resp_sendstr(req, "ESP32 còn lệnh trước chưa xong – chờ chút rồi bấm lại");
         }
         return httpd_resp_sendstr(req, "ok");
     }
