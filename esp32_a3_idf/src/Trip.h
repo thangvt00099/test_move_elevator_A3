@@ -1,6 +1,19 @@
 #pragma once
 // Chuyến đi thang máy: tầng src → tầng dst (chỉ số trong FLOORS[] của config.h).
 // Chạy trong task riêng; Console chỉ ra lệnh start/stop.
+struct Script;
+
+struct ScriptState
+{
+    bool active;  // đang chạy kịch bản
+    bool ran;     // đã từng chạy kịch bản (từ lúc khởi động)
+    char name[32];
+    int block;    // khối đang chạy (0..count-1), = count khi xong, -1 chưa bắt đầu
+    int count;
+    bool waiting; // đang chờ "Tiếp tục"
+    int failed;   // khối lỗi, -1 = không
+};
+
 namespace Trip
 {
     void begin();
@@ -20,4 +33,9 @@ namespace Trip
     // Lộ trình đầy đủ trong ROUTES[] (config.h): plan_before → chuyến thang → plan_after
     bool route(const char *name);
     void listRoutes();
+    // Kịch bản ghép khối (Scripts.h)
+    bool runScript(const Script &s, bool step); // step = dừng sau mỗi khối chờ "Tiếp tục"
+    bool runScriptByName(const char *name, bool step);
+    void scriptContinue();
+    ScriptState scriptState();
 }

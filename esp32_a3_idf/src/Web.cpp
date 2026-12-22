@@ -11,6 +11,8 @@
 #include "Log.h"
 #include "Net.h"
 #include "RobotApi.h"
+#include "Scripts.h"
+#include "WebBlocks.h"
 #include "Trip.h"
 #include "esp_http_server.h"
 
@@ -39,7 +41,7 @@ input{border:1px solid var(--line);border-radius:7px;padding:8px;font-size:14px;
 #log{grid-column:1/-1}#logbox{height:340px;overflow:auto;background:#0d1117;color:#d6dde6;border-radius:8px;padding:8px;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap}
 .hint{color:var(--mut);font-size:13px}
 </style></head><body>
-<header><h1>Robot A3 – ESP32 thang máy</h1><span id="conn" class="hint">…</span><button id="stop" onclick="cmd('stop')">■ DỪNG</button></header>
+<header><h1>Robot A3 – ESP32 thang máy</h1><a href="/blocks" style="color:#fff;font-weight:600">🧩 Ghép khối</a><span id="conn" class="hint">…</span><button id="stop" onclick="cmd('stop')">■ DỪNG</button></header>
 <main>
 <section><h2>Trạng thái</h2><div class="kv">
 <span>Mạng robot</span><b id="net">–</b>
@@ -183,7 +185,13 @@ poll();setInterval(poll,1000);
             o.str(desc);
             o.add("}");
         }
-        o.add("]}");
+        ScriptState ss = Trip::scriptState();
+        o.add("],\"script\":{\"active\":%s,\"ran\":%s,\"block\":%d,\"count\":%d,\"waiting\":%s,\"failed\":%d,"
+              "\"name\":",
+              ss.active ? "true" : "false", ss.ran ? "true" : "false", ss.block, ss.count, ss.waiting ? "true" : "false",
+              ss.failed);
+        o.str(ss.name);
+        o.add("}}");
         return sendJson(req, buf, o.len);
     }
 
@@ -218,6 +226,131 @@ poll();setInterval(poll,1000);
         return sendJson(req, buf, o.len);
     }
 
+    // Đọc body vào buf (tối đa n-1 byte). Trả độ dài, -1 nếu lỗi / quá lớn.
+    int readBody(httpd_req_t *req, char *buf, int n)
+    {
+        if (req->content_len >= size_t(n))
+            return -1;
+        int got = 0, len = int(req->content_len);
+        while (got < len)
+        {
+            int r = httpd_req_recv(req, buf + got, len - got);
+            if (r <= 0)
+                return -1;
+            got += r;
+        }
+        buf[got] = 0;
+        return got;
+    }
+
+    esp_err_t sendErr(httpd_req_t *req, const char *msg)
+    {
+        httpd_resp_set_status(req, "400 Bad Request");
+        httpd_resp_set_type(req, "text/plain; charset=utf-8");
+        return httpd_resp_sendstr(req, msg);
+    }
+
+    char g_big[SCRIPT_STORE_MAX + 64]; // body lớn (httpd chỉ có 1 task → dùng chung)
+
+    esp_err_t onBlocksPage(httpd_req_t *req)
+    {
+        httpd_resp_set_type(req, "text/html; charset=utf-8");
+        return httpd_resp_send(req, BLOCKS_PAGE, sizeof(BLOCKS_PAGE) - 1);
+    }
+
+    esp_err_t onScriptsGet(httpd_req_t *req)
+    {
+        int len = Scripts::load(g_big, sizeof(g_big));
+        return sendJson(req, g_big, len);
+    }
+
+    esp_err_t onScriptsSave(httpd_req_t *req)
+    {
+        int len = readBody(req, g_big, sizeof(g_big));
+        if (len < 0)
+            return sendErr(req, "Kịch bản quá lớn");
+        char err[128];
+        if (!Scripts::save(g_big, len, err, sizeof(err)))
+            return sendErr(req, err);
+        return httpd_resp_sendstr(req, "ok");
+    }
+
+    // {"name":"…","step":false,"blocks":[…]} – chạy nội dung đang soạn (không cần lưu trước)
+    esp_err_t onScriptRun(httpd_req_t *req)
+    {
+        int len = readBody(req, g_big, sizeof(g_big));
+        if (len < 0)
+            return sendErr(req, "Kịch bản quá lớn");
+        JsonDocument d;
+        if (deserializeJson(d, g_big, len))
+            return sendErr(req, "JSON sai");
+        static Script s;
+        char err[128];
+        std::snprintf(s.name, sizeof(s.name), "%s", (const char *)(d["name"] | "kịch bản"));
+        if (!Scripts::parse(d["blocks"].as<JsonArrayConst>(), s, err, sizeof(err)))
+            return sendErr(req, err);
+        if (Trip::active())
+            return sendErr(req, "ESP32 đang chạy việc khác – bấm DỪNG hoặc chờ xong");
+        if (!Trip::runScript(s, d["step"] | false))
+            return sendErr(req, "Không bắt đầu được – xem log");
+        return httpd_resp_sendstr(req, "ok");
+    }
+
+    esp_err_t onScriptCont(httpd_req_t *req)
+    {
+        Trip::scriptContinue();
+        return httpd_resp_sendstr(req, "ok");
+    }
+
+    // Tên bản đồ + plan trên robot (cho ô gợi ý ở trang ghép khối)
+    esp_err_t onRobotNames(httpd_req_t *req)
+    {
+        static char buf[4096];
+        Out o{buf, sizeof(buf)};
+        if (!Net::isUp())
+            return sendErr(req, "Chưa có mạng tới robot");
+        char cur[40] = "", cur_name[64] = "";
+        robot.currentMap(cur, sizeof(cur), cur_name, sizeof(cur_name));
+        JsonDocument f = RobotApi::baseFilter();
+        JsonObject it = f["data"].add<JsonObject>();
+        it["mapId"] = true;
+        it["mapName"] = true;
+        JsonDocument maps;
+        int code = robot.get("/map/maps", maps, &f);
+        if (code != 200)
+            return sendErr(req, "Không đọc được danh sách bản đồ");
+        o.add("{\"current\":");
+        o.str(cur_name);
+        o.add(",\"maps\":[");
+        bool first = true;
+        for (JsonObject m : maps["data"].as<JsonArray>())
+        {
+            o.add("%s{\"name\":", first ? "" : ",");
+            first = false;
+            o.str(m["mapName"] | "");
+            o.add(",\"plans\":[");
+            char path[96];
+            std::snprintf(path, sizeof(path), "/map/plans?mapId=%s", (const char *)(m["mapId"] | ""));
+            JsonDocument pf = RobotApi::baseFilter();
+            pf["data"].add<JsonObject>()["planName"] = true;
+            JsonDocument pl;
+            if (robot.get(path, pl, &pf) == 200)
+            {
+                bool f2 = true;
+                for (JsonObject p : pl["data"].as<JsonArray>())
+                {
+                    if (!f2)
+                        o.add(",");
+                    f2 = false;
+                    o.str(p["planName"] | "");
+                }
+            }
+            o.add("]}");
+        }
+        o.add("]}");
+        return sendJson(req, buf, o.len);
+    }
+
     esp_err_t onCmd(httpd_req_t *req)
     {
         char line[96];
@@ -249,6 +382,7 @@ namespace Web
         httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
         cfg.stack_size = 8192;
         cfg.lru_purge_enable = true;
+        cfg.max_uri_handlers = 16;
         httpd_handle_t h = nullptr;
         if (httpd_start(&h, &cfg) != ESP_OK)
         {
@@ -260,6 +394,12 @@ namespace Web
             {"/api/state", HTTP_GET, onState, nullptr},
             {"/api/log", HTTP_GET, onLog, nullptr},
             {"/api/cmd", HTTP_POST, onCmd, nullptr},
+            {"/blocks", HTTP_GET, onBlocksPage, nullptr},
+            {"/api/scripts", HTTP_GET, onScriptsGet, nullptr},
+            {"/api/scripts", HTTP_POST, onScriptsSave, nullptr},
+            {"/api/script/run", HTTP_POST, onScriptRun, nullptr},
+            {"/api/script/cont", HTTP_POST, onScriptCont, nullptr},
+            {"/api/robot/names", HTTP_GET, onRobotNames, nullptr},
         };
         for (const auto &u : uris)
             httpd_register_uri_handler(h, &u);

@@ -22,6 +22,8 @@ Logic chuyến đi lấy từ `test_elevator.py` (đã chạy thật). API robot
 | `src/Trip.cpp` | Máy trạng thái 1 chuyến, xử lý lỗi |
 | `src/Console.cpp` | Lệnh gõ qua Serial Monitor (và hàng đợi lệnh chung cho web) |
 | `src/Web.cpp` | WiFi phát `A3-ESP32` + web điều khiển http://192.168.4.1 |
+| `src/Scripts.cpp` | Kịch bản ghép khối: lưu NVS, kiểm tra, phân tích khối |
+| `src/WebBlocks.h` | Trang ghép khối /blocks |
 | `src/Log.cpp` | Log Serial + bộ đệm 120 dòng cho web |
 
 ## Luồng 1 chuyến (`trip <src> <dst>`)
@@ -117,6 +119,33 @@ ESP32 vẫn điều khiển robot qua **Ethernet**; WiFi chỉ dùng cho laptop.
 
 > ⚠ Board lắp R1: bật WiFi cùng Ethernet có thể làm Ethernet chập chờn (errata ESP32). Nếu log hay báo `Ethernet: mất link` thì đặt `WEB_AP_ENABLE 0` và báo lại.
 > Công suất WiFi đang hạ xuống 10 dBm (`CONFIG_ESP_PHY_MAX_WIFI_TX_POWER` trong `sdkconfig.defaults`, để tránh brownout khi cấp nguồn USB). Nếu sóng yếu khi robot đóng vỏ, có thể tăng lên khi đã có nguồn 5V đủ dòng.
+
+### Ghép khối (kiểu Scratch) – http://192.168.4.1/blocks
+
+Tạo lộ trình bằng cách ghép khối, **không cần sửa code hay nạp lại**. Mở từ nút "🧩 Ghép khối" trên trang chính.
+
+- **Thêm khối:** kéo khối từ bảng trái vào kịch bản, hoặc bấm vào khối để thêm vào cuối.
+- **Sửa:** điền tên plan / bản đồ / số tầng ngay trên khối. Bấm "↻ Tải map/plan từ robot" để có gợi ý tên (ESP32 sẽ đăng nhập robot → web Allytool bị đăng xuất).
+- **Đổi thứ tự / xoá:** kéo khối lên xuống, nút ↑ ↓ ⧉ ✕, hoặc kéo khối thả về bảng trái để xoá.
+- **Lưu:** "💾 Lưu vào ESP32" (tối đa 8 kịch bản, 64 khối mỗi kịch bản, lưu trong NVS – khởi động lại không mất). "⬇ Xuất file" / "⬆ Nhập file" để sao lưu JSON.
+- **Chạy:** "▶ Chạy" cả kịch bản, hoặc "⏭ Chạy từng khối" – xong mỗi khối dừng chờ "⏯ Tiếp tục". Khối đang chạy sáng vàng, khối xong có ✓, khối lỗi viền đỏ. ■ DỪNG để dừng.
+
+| Nhóm | Khối | Làm gì |
+|---|---|---|
+| 🤖 Robot | Chạy plan [tên] | Plan trên bản đồ hiện tại, xong tự hủy về sạc |
+| | Về sạc · Dừng nhiệm vụ robot | `task/action type=3` · `task/quit` |
+| 🗺 Bản đồ | Đổi bản đồ [tên] | Đổi map, chờ robot tự định vị |
+| | Định vị tại cabin · Định vị x y hướng | Vị trí cabin trong `config.h` (thử 8 vị trí lệch) · toạ độ tự chọn |
+| 🛗 Thang | Gọi thang tới tầng [n] | Ping → gọi → chờ đúng tầng, đứng yên, cửa mở → giữ cửa. Đang giữ cửa tầng khác thì tự thôi giữ trước |
+| | Nhả thang | Thôi giữ + đóng cửa |
+| | Ping · Giữ cửa · Thôi giữ · Mở · Đóng | Lệnh lẻ |
+| ⏱ Điều khiển | Chờ [n] giây · Chờ bấm Tiếp tục · Ghi log | |
+
+**Trước khi chạy**, ESP32 kiểm tra cả kịch bản: bản đồ trong khối "Đổi bản đồ" và plan trong khối "Chạy plan" (theo bản đồ tại vị trí khối đó) phải có trên robot. Sai thì báo khối nào sai, robot chưa di chuyển.
+
+**Khi lỗi:** robot `quit`. Nếu lỗi lúc đang chạy plan mà cửa thang đang được giữ (robot có thể đang ở giữa cửa) thì **vẫn giữ cửa** – kiểm tra robot rồi bấm "Thôi giữ" / "Nhả thang".
+
+Serial: `kichban` (danh sách), `kichban <tên>`, `tungkhoi <tên>`, `tiep`.
 
 ### Lộ trình đầy đủ (`route`)
 

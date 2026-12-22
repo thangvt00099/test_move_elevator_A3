@@ -9,6 +9,7 @@
 #include "Log.h"
 #include "Net.h"
 #include "RobotApi.h"
+#include "Scripts.h"
 #include "Trip.h"
 #include "driver/uart.h"
 #include "esp_system.h"
@@ -27,6 +28,8 @@ namespace
             "\n---------------- Lệnh ----------------\n"
             " status              trạng thái mạng, robot, thang, chuyến\n"
             " floors              kiểm tra bản đồ/plan trong config.h có trên robot (chỉ số dùng cho 'trip')\n"
+            " kichban             danh sách kịch bản ghép khối (tạo trên web /blocks)\n"
+            " kichban <tên>       chạy kịch bản   |  tungkhoi <tên>  chạy từng khối  |  tiep  khối tiếp theo\n"
             " routes              danh sách lộ trình trong config.h\n"
             " route <tên>         chạy cả lộ trình: plan tới thang → đi thang → plan tầng đích (ROBOT DI CHUYỂN)\n"
             " trip <src> <dst>    chạy chuyến thang, vd: trip 0 1\n"
@@ -146,6 +149,15 @@ namespace
             else
                 Trip::start(std::atoi(a1), std::atoi(a2));
         }
+        else if (!std::strcmp(cmd, "kichban") || !std::strcmp(cmd, "tungkhoi"))
+        {
+            if (!rest[0])
+                Scripts::list();
+            else
+                Trip::runScriptByName(rest, cmd[0] == 't');
+        }
+        else if (!std::strcmp(cmd, "tiep"))
+            Trip::scriptContinue();
         else if (!std::strcmp(cmd, "routes"))
             Trip::listRoutes();
         else if (!std::strcmp(cmd, "route"))

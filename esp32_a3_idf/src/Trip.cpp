@@ -11,6 +11,7 @@
 #include "Log.h"
 #include "Net.h"
 #include "RobotApi.h"
+#include "Scripts.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -29,6 +30,7 @@ namespace
         JOB_LIFT_CALL,  // thử từng bước: gọi thang tới tầng, chờ mở cửa, giữ cửa
         JOB_LIFT_FREE,  // thử từng bước: thôi giữ cửa, đóng cửa (nhả thang)
         JOB_ROUTE,      // lộ trình đầy đủ: plan_before → chuyến thang → plan_after
+        JOB_SCRIPT,     // kịch bản ghép khối (g_script), use_cfg = chạy từng khối
     };
 
     struct Request
@@ -47,6 +49,12 @@ namespace
     char g_step[64] = "rảnh";
     char g_err[160] = "";
     bool g_door_zone = false; // robot có thể đang đứng giữa cửa thang (đang chạy plan vào/ra)
+
+    // Kịch bản ghép khối
+    Script g_script;
+    volatile int g_sblock = -1;  // khối đang chạy (= count khi xong)
+    volatile int g_sfailed = -1; // khối lỗi
+    volatile bool g_swaiting = false, g_scont = false, g_sactive = false, g_sran = false;
 
     void setStep(const char *fmt, ...)
     {
@@ -728,6 +736,188 @@ namespace
         return true;
     }
 
+    // ---------------- Kịch bản ghép khối ----------------
+    // Chờ người bấm "Tiếp tục" (web) / gõ 'tiep' (Serial)
+    bool waitContinue()
+    {
+        g_scont = false;
+        g_swaiting = true;
+        while (!g_scont)
+        {
+            if (stopped())
+            {
+                g_swaiting = false;
+                return false;
+            }
+            sleepMs(100);
+        }
+        g_swaiting = false;
+        g_scont = false;
+        return true;
+    }
+
+    bool robotBlock(BlockType t)
+    {
+        return t == B_PLAN || t == B_CHARGE || t == B_QUIT || t == B_SWITCH || t == B_LOC_CABIN || t == B_LOC_XY;
+    }
+
+    bool liftBlock(BlockType t)
+    {
+        return t == B_PING || t == B_CALL || t == B_FREE || t == B_OPEN || t == B_CLOSE;
+    }
+
+    // Kiểm tra trước cả kịch bản: bản đồ / plan có trên robot không (theo thứ tự đổi bản đồ trong kịch bản)
+    bool checkScript(const Script &s)
+    {
+        setStep("Kiểm tra kịch bản '%s'", s.name);
+        bool need_robot = false, need_lift = false;
+        for (int i = 0; i < s.count; i++)
+        {
+            need_robot = need_robot || robotBlock(s.b[i].t);
+            need_lift = need_lift || liftBlock(s.b[i].t);
+        }
+        if (need_lift && !Lift::radioOk())
+            return fail("LoRa chưa sẵn sàng");
+        if (!need_robot)
+            return true;
+        if (!Net::isUp())
+            return fail("chưa có mạng tới robot (%s)", Net::linkName());
+        if (!robot.loggedIn() && !robot.login())
+            return fail("không đăng nhập được robot");
+        char map_id[40], map_name[64], id[40];
+        if (!robot.currentMap(map_id, sizeof(map_id), map_name, sizeof(map_name)))
+            return fail("không đọc được bản đồ hiện tại");
+        for (int i = 0; i < s.count; i++)
+        {
+            const Block &b = s.b[i];
+            if (b.t == B_SWITCH)
+            {
+                int r = robot.findMapId(b.a, map_id, sizeof(map_id));
+                if (r <= 0)
+                {
+                    g_sfailed = i;
+                    return fail("khối %d: %s bản đồ '%s'", i + 1, r == 0 ? "robot không có" : "không đọc được", b.a);
+                }
+                std::snprintf(map_name, sizeof(map_name), "%s", b.a);
+            }
+            else if (b.t == B_PLAN)
+            {
+                int r = robot.findPlanId(map_id, b.a, id, sizeof(id));
+                if (r <= 0)
+                {
+                    g_sfailed = i;
+                    return fail("khối %d: bản đồ '%s' %s plan '%s'", i + 1, map_name, r == 0 ? "không có" : "không đọc được",
+                                b.a);
+                }
+            }
+            else if (b.t == B_LOC_CABIN && !floorByName(map_name))
+            {
+                g_sfailed = i;
+                return fail("khối %d: bản đồ '%s' chưa có vị trí cabin trong config.h", i + 1, map_name);
+            }
+        }
+        logf("  ✔ Kịch bản hợp lệ (%d khối)", s.count);
+        return true;
+    }
+
+    bool execBlock(const Block &b)
+    {
+        Request q{};
+        int code;
+        switch (b.t)
+        {
+        case B_PLAN:
+        {
+            g_door_zone = Lift::holdingDoor(); // đang giữ cửa → robot có thể đi qua cửa thang
+            bool ok = jobRunPlan(b.a);
+            if (ok)
+                g_door_zone = false;
+            return ok;
+        }
+        case B_CHARGE:
+            code = robot.action(3);
+            return code == 200 || fail("robot không nhận lệnh về sạc (code %d)", code);
+        case B_QUIT:
+            code = robot.quitNoReturn();
+            return code == 200 || fail("robot không nhận lệnh dừng (code %d)", code);
+        case B_SWITCH:
+            return jobSwitchMap(b.a);
+        case B_LOC_CABIN:
+            q.use_cfg = true;
+            return jobLocate(q);
+        case B_LOC_XY:
+            q.use_cfg = false;
+            q.x = b.x;
+            q.y = b.y;
+            q.yaw = b.yaw;
+            return jobLocate(q);
+        case B_PING:
+            return liftCommand(LIFT_CMD_PING);
+        case B_CALL:
+            if (Lift::holdingDoor())
+            {
+                logf("  Đang giữ cửa → thôi giữ trước khi gọi tầng mới");
+                Lift::holdDoor(false);
+            }
+            return jobLiftCall(b.n);
+        case B_FREE:
+            return jobLiftFree();
+        case B_HOLD:
+            Lift::holdDoor(true);
+            return true;
+        case B_RELEASE:
+            Lift::holdDoor(false);
+            return true;
+        case B_OPEN:
+            return liftCommand(LIFT_CMD_OPEN);
+        case B_CLOSE:
+            return liftCommand(LIFT_CMD_CLOSE);
+        case B_WAIT:
+            logf("  Chờ %d s", b.n);
+            return waitS(b.n);
+        case B_PAUSE:
+            logf("⏸ Chờ bấm 'Tiếp tục' (web) hoặc gõ 'tiep'");
+            return waitContinue();
+        case B_LOG:
+            logf("📝 %s", b.a);
+            return true;
+        }
+        return fail("khối không rõ");
+    }
+
+    bool runScript(bool step_mode)
+    {
+        const Script &s = g_script;
+        logf("Kịch bản '%s': %d khối%s", s.name, s.count, step_mode ? " – chạy TỪNG KHỐI" : "");
+        if (Net::isUp() && robot.loggedIn())
+            robot.markOldMessages();
+        if (!checkScript(s))
+            return false;
+        char desc[96];
+        for (int i = 0; i < s.count; i++)
+        {
+            g_sblock = i;
+            Scripts::describe(s.b[i], desc, sizeof(desc));
+            setStep("Khối %d/%d: %s", i + 1, s.count, desc);
+            if (stopped() || !execBlock(s.b[i]))
+            {
+                g_sfailed = i;
+                return false;
+            }
+            if (step_mode && i + 1 < s.count)
+            {
+                logf("⏸ Xong khối %d/%d – bấm 'Tiếp tục' để chạy khối %d", i + 1, s.count, i + 2);
+                if (!waitContinue())
+                {
+                    g_sfailed = i + 1;
+                    return false;
+                }
+            }
+        }
+        g_sblock = s.count;
+        return true;
+    }
+
     void onFailure(bool robot_job)
     {
         logf("✘ DỪNG ở bước '%s': %s", g_step, g_err);
@@ -785,6 +975,14 @@ namespace
                     break;
                 case JOB_LIFT_FREE:
                     ok = jobLiftFree();
+                    break;
+                case JOB_SCRIPT:
+                    g_sactive = true;
+                    g_sran = true;
+                    ok = runScript(req.use_cfg);
+                    g_sactive = false;
+                    if (ok)
+                        logf("✔ KỊCH BẢN '%s' XONG sau %lld s", g_script.name, (nowMs() - t0) / 1000);
                     break;
                 case JOB_ROUTE:
                 {
@@ -911,6 +1109,55 @@ namespace Trip
                  r.plan_before[0] ? r.plan_before : "-", ok ? FLOORS[r.src].name : "?", ok ? FLOORS[r.src].lift_floor : 0,
                  ok ? FLOORS[r.dst].name : "?", ok ? FLOORS[r.dst].lift_floor : 0, r.plan_after[0] ? r.plan_after : "-");
         }
+    }
+
+    bool runScript(const Script &s, bool step)
+    {
+        if (g_active)
+        {
+            logf("Đang bận (%s) – chờ xong hoặc gõ 'stop'", g_step);
+            return false;
+        }
+        g_script = s;
+        g_sblock = -1;
+        g_sfailed = -1;
+        g_scont = false;
+        Request q{};
+        q.type = JOB_SCRIPT;
+        q.use_cfg = step;
+        return enqueue(q);
+    }
+
+    bool runScriptByName(const char *name, bool step)
+    {
+        static Script s;
+        char err[128];
+        if (!Scripts::find(name, s, err, sizeof(err)))
+        {
+            logf("Kịch bản: %s", err);
+            return false;
+        }
+        return runScript(s, step);
+    }
+
+    void scriptContinue()
+    {
+        if (!g_swaiting)
+            logf("Không có khối nào đang chờ 'Tiếp tục'");
+        g_scont = true;
+    }
+
+    ScriptState scriptState()
+    {
+        ScriptState st{};
+        st.active = g_sactive;
+        st.ran = g_sran;
+        std::snprintf(st.name, sizeof(st.name), "%s", g_script.name);
+        st.block = g_sblock;
+        st.count = g_script.count;
+        st.waiting = g_swaiting;
+        st.failed = g_sfailed;
+        return st;
     }
 
     bool liftCall(int floor)
