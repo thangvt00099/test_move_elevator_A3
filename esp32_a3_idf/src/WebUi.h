@@ -137,8 +137,8 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
 <div id="scrim" onclick="side(false)"></div>
 <div id="main">
  <header class="top"><button id="menu" onclick="side(true)">☰</button><h1 id="title">Tổng quan</h1>
-  <div class="job"><span id="jobChip" class="chip">Rảnh</span><button id="contBtn" class="btn pri" style="display:none" onclick="cont()">⏯ Tiếp tục</button>
-  <button class="btn stop" onclick="cmd('stop')">■ DỪNG</button></div></header>
+  <div class="job"><span id="jobChip" class="chip" onclick="dismiss()">Rảnh</span><button id="contBtn" class="btn pri" style="display:none" onclick="cont()">⏯ Tiếp tục</button>
+  <button class="btn stop" onclick="stopAll()">■ DỪNG</button></div></header>
 
  <!-- ===== Tổng quan ===== -->
  <section class="page" id="p-home">
@@ -237,7 +237,7 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
 <script>
 const q=id=>document.getElementById(id),val=id=>q(id).value.trim(),ask=m=>confirm(m);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let prevLift='',prevCmd='',st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
+let ackSeq=null,ackPending=false,runOff=0,prevLift='',prevCmd='',st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
 const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',log:'Log'};
 // ---------- điều hướng ----------
 function side(o){q('side').classList.toggle('open',o);q('scrim').classList.toggle('open',o)}
@@ -277,17 +277,19 @@ function paint(){if(!st)return;const L=st.lift,ss=st.script;
  if(ss&&ss.active){txt=ss.waiting?`⏸ ${ss.name}: chờ Tiếp tục (khối ${ss.block+1}/${ss.count})`:`▶ ${ss.name}: khối ${ss.block+1}/${ss.count}`;c=ss.waiting?'warn':'acc';pct=100*Math.max(0,ss.block)/ss.count}
  else if(st.active){txt='▶ '+st.step;c='acc'}
  else if(st.cmd||st.liftCmd){txt='⏳ Đang chạy lệnh: '+[st.cmd,st.liftCmd].filter(x=>x).join(', ')+(st.queued?` (+${st.queued} chờ)`:'');c='acc'}
- else if(ss&&ss.ran&&ss.failed>=0){txt=`✘ ${ss.name}: lỗi ở khối ${ss.failed+1}`;c='bad'}
- else if(/lỗi/.test(st.step)){txt='✘ Việc trước lỗi – xem log';c='bad'}
- else if(/xong/.test(st.step)){txt='✔ Việc trước xong';c='ok'}
- chip.textContent=txt;chip.className='chip '+c;q('contBtn').style.display=ss&&ss.waiting?'':'none';
- q('hJob').textContent=st.active?(ss&&ss.active?ss.name:'Đang chạy'):'Rảnh';q('hJobS').textContent=st.active?st.step:txt;q('hBar').style.width=(st.active?pct:0)+'%';
+ else if(fresh()&&ss&&ss.ran&&ss.failed>=0){txt=`✘ ${ss.name}: lỗi ở khối ${ss.failed+runOff+1} ✕`;c='bad'}
+ else if(fresh()&&!st.lastOk){txt='✘ Việc trước lỗi – xem log ✕';c='bad'}
+ else if(fresh()&&st.lastOk){txt='✔ Việc trước xong ✕';c='ok'}
+ chip.textContent=txt;chip.className='chip '+c;chip.title=/✕$/.test(txt)?'Bấm để ẩn':'';chip.style.cursor=/✕$/.test(txt)?'pointer':'';q('contBtn').style.display=ss&&ss.waiting?'':'none';
+ q('hJob').textContent=st.active?(ss&&ss.active?ss.name:'Đang chạy'):'Rảnh';q('hJobS').textContent=st.active?st.step:txt.replace(/ ✕$/,'');q('hBar').style.width=(st.active?pct:0)+'%';
  if(!q('hRoutes').dataset.done){q('hRoutes').dataset.done=1;
   q('hRoutes').innerHTML=st.routes.length?st.routes.map(r=>`<div class="li"><div class="grow"><div class="nm">${esc(r.name)}</div><div class="ds">${esc(r.desc)}</div></div>
    <button class="btn sm go" onclick="ask('Chạy lộ trình ${esc(r.name)}? Robot di chuyển và gọi thang thật.')&&cmd('route ${esc(r.name)}')">▶ Chạy</button></div>`).join(''):'<div class="hint">Không có</div>';
   q('lFloors').innerHTML=st.floors.filter(f=>f.lift>-128).map(f=>`<button class="flbtn" onclick="callFloor(${f.lift})"><b>${f.lift}</b><span>${esc(f.name)}</span></button>`).join('')||'<div class="hint">Chưa điền lift_floor trong config.h</div>'}
  paintRun()}
-async function poll(){try{st=await (await fetch('/api/state')).json();paint();
+async function poll(){try{st=await (await fetch('/api/state')).json();
+  if(ackSeq===null)ackSeq=st.active?st.jobSeq-1:st.jobSeq; // mở / tải lại trang: không hiện kết quả việc cũ
+  if(ackPending&&!st.active){ackSeq=st.jobSeq;ackPending=false}paint();
   const l=await (await fetch('/api/log?since='+since)).json();if(l.next<since)logs=[];
   if(l.lines.length){logs.push(...l.lines);if(logs.length>1500)logs=logs.slice(-1200);drawLogs()}since=l.next;
   if(prevLift&&!st.liftCmd){const r=[...logs].reverse().find(x=>/Thang: .*→/.test(x));if(r){const m=r.replace(/^\[[^\]]*\]\s*/,'');toast(m,/→ OK/.test(m)?'ok':'bad')}}
@@ -328,7 +330,7 @@ function blockHtml(b,i){const d=DEF[b.t];if(!d)return'';let h=i==null?'<span cla
   h+=i==null?'<span class="ph">…</span>':`<input data-i="${i}" data-f="${p.f}" ${p.n?'type="number" step="any"':''} ${p.l?`list="${p.f=='a'&&b.t=='plan'?planList(b.m):'dl-'+p.l}"`:''} style="width:${p.w+1.5}em" value="${esc(b[p.f]??'')}">`}
  if(i!=null&&b.t=='plan')h+=`<span class="wn" data-w="${i}"></span>`;
  h+='</span>';
- if(i!=null)h+=`<span class="tools"><button title="Lên" data-a="up" data-i="${i}">↑</button><button title="Xuống" data-a="down" data-i="${i}">↓</button><button title="Nhân bản" data-a="dup" data-i="${i}">⧉</button><button title="Xoá" data-a="del" data-i="${i}">✕</button></span>`;
+ if(i!=null)h+=`<span class="tools"><button title="Chạy riêng khối này" data-a="one" data-i="${i}">▶</button><button title="Chạy từ khối này, từng khối" data-a="from" data-i="${i}">⏭</button><button title="Lên" data-a="up" data-i="${i}">↑</button><button title="Xuống" data-a="down" data-i="${i}">↓</button><button title="Nhân bản" data-a="dup" data-i="${i}">⧉</button><button title="Xoá" data-a="del" data-i="${i}">✕</button></span>`;
  return h}
 function palette(){let h='';for(const c in CAT){h+=`<div class="cat"><i style="background:var(--${c})"></i>${CAT[c]}</div>`;
   for(const t in DEF)if(DEF[t].c==c)h+=`<div class="blk ${c}" draggable="true" data-new="${t}">${blockHtml({t},null)}</div>`}
@@ -343,6 +345,7 @@ function render(){selList();q('name').value=S().name;const sk=q('stack');
   if(b.t=='plan'&&e.dataset.f=='m'){const a=sk.querySelector(`input[data-i="${e.dataset.i}"][data-f="a"]`);if(a)a.setAttribute('list',planList(b.m))}
   setDirty(true);hints();paintRun()});
  sk.querySelectorAll('button[data-a]').forEach(e=>e.onclick=()=>{const i=+e.dataset.i,B=S().blocks,a=e.dataset.a;
+  if(a=='one'||a=='from')return runPart(i,a=='one');
   if(a=='up'&&i>0)[B[i-1],B[i]]=[B[i],B[i-1]];if(a=='down'&&i<B.length-1)[B[i+1],B[i]]=[B[i],B[i+1]];
   if(a=='dup')B.splice(i+1,0,JSON.parse(JSON.stringify(B[i])));if(a=='del')B.splice(i,1);setDirty(true);render()});
  hints();paintRun();renderHomeScripts()}
@@ -378,9 +381,18 @@ async function save(){try{await post('/api/scripts',{scripts:scripts.map(clean)}
 function exportJson(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({scripts:scripts.map(clean)},null,1)],{type:'application/json'}));a.download='kich_ban_a3.json';a.click()}
 function importJson(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!Array.isArray(d.scripts))throw 0;
  for(const s of d.scripts){s.name=uniq(s.name||'nhap');scripts.push(s)}cur=scripts.length-1;setDirty(true);render()}catch(e){alert('File không đúng định dạng')}});inp.value=''}
-async function runScript(s,step){if(!s.blocks.length)return alert('Lộ trình chưa có khối');
- if(!ask(`${step?'Chạy TỪNG KHỐI':'Chạy'} lộ trình "${s.name}"? Robot có thể di chuyển và gọi thang thật.`))return;
- try{await post('/api/script/run',{name:s.name,step,blocks:s.blocks});runSig=JSON.stringify(s);poll()}catch(e){alert(e.message)}}
+async function runScript(s,step,off=0,msg){if(!s.blocks.length)return alert('Lộ trình chưa có khối');
+ const blocks=s.blocks.slice(off,msg&&msg.one?off+1:undefined);
+ if(!ask(msg?msg.text:`${step?'Chạy TỪNG KHỐI':'Chạy'} lộ trình "${s.name}"? Robot có thể di chuyển và gọi thang thật.`))return;
+ try{await post('/api/script/run',{name:s.name,step,blocks});runSig=JSON.stringify(s);runOff=off;poll()}catch(e){alert(e.message)}}
+// Chạy riêng 1 khối, hoặc từ khối i tới hết theo từng khối (để thử 1 bước giữa lộ trình)
+function runPart(i,one){const s=clean(S());
+ runScript(s,!one,i,{one,text:one?`Chạy RIÊNG khối ${i+1} của "${s.name}"? Robot / thang có thể chạy thật.`:
+  `Chạy TỪNG KHỐI từ khối ${i+1} tới hết "${s.name}"? Mỗi khối xong sẽ chờ bấm Tiếp tục.`})}
+// Kết quả việc: chỉ hiện kết quả MỚI (sau khi trang mở và chưa bấm ẩn / DỪNG)
+function fresh(){return !!st&&(st.active||(ackSeq!==null&&st.jobSeq>ackSeq))}
+function dismiss(){if(st&&!st.active){ackSeq=st.jobSeq;paint()}}
+function stopAll(){ackPending=true;cmd('stop');if(st&&!st.active)dismiss()}
 function run(step){runScript(clean(S()),step)}
 function renderHomeScripts(){q('hScripts').innerHTML=scripts.filter(s=>s.blocks.length).map(s=>{const i=scripts.indexOf(s);
  return`<div class="li"><div class="grow"><div class="nm">${esc(s.name)}</div><div class="ds">${s.blocks.length} khối · ${esc(s.blocks.filter(b=>b.t=='plan').map(b=>b.a+(b.m?' @'+b.m:'')).join(' → ')||'—')}</div></div>
@@ -396,11 +408,16 @@ async function delSaved(i){const name=scripts[i].name,ss=st&&st.script;
  catch(e){alert('Chưa xoá được: '+e.message)}}
 function paintRun(){const els=q('stack').querySelectorAll('.blk');els.forEach(e=>e.classList.remove('run','done','err'));
  const ss=st&&st.script,busy=!!(st&&st.active);q('bRun').disabled=q('bStep').disabled=busy;
- if(!ss||!ss.ran){q('runStat').textContent='';return}
- q('runStat').innerHTML=ss.active?(ss.waiting?'⏸ Chờ bấm Tiếp tục':'⏳ '+esc(st.step)):ss.failed>=0?`<span style="color:var(--bad)">✘ Lỗi ở khối ${ss.failed+1} – xem log</span>`:
-  ss.block>=ss.count?'<span style="color:var(--ok)">✔ Xong</span>':'';
+ sk_busy(busy);
+ if(!ss||!ss.ran||!fresh()){q('runStat').textContent='';return}
+ const hide=' <button class="btn sm ghost" onclick="dismiss()">✕ Ẩn</button>';
+ q('runStat').innerHTML=ss.active?(ss.waiting?'⏸ Chờ bấm Tiếp tục':'⏳ '+esc(st.step)):ss.failed>=0?`<span style="color:var(--bad)">✘ Lỗi ở khối ${ss.failed+runOff+1} – xem log</span>${hide}`:
+  ss.block>=ss.count?`<span style="color:var(--ok)">✔ Xong</span>${hide}`:hide;
  if(runSig!==JSON.stringify(clean(S())))return;
- els.forEach((e,i)=>{if(i<ss.block||ss.block>=ss.count)e.classList.add('done');if(i==ss.block&&ss.active)e.classList.add('run');if(i==ss.failed&&!ss.active)e.classList.add('err')})}
+ const a=runOff,z=runOff+ss.count;
+ els.forEach((e,i)=>{if(i<a||i>=z)return;const k=i-a;if(k<ss.block||ss.block>=ss.count)e.classList.add('done');if(k==ss.block&&ss.active)e.classList.add('run');if(k==ss.failed&&!ss.active)e.classList.add('err')})}
+// Đang chạy thì khoá nút chạy theo khối
+function sk_busy(b){q('stack').querySelectorAll('button[data-a="one"],button[data-a="from"]').forEach(x=>x.disabled=b)}
 window.onbeforeunload=()=>dirty?'Chưa lưu':undefined;
 (async()=>{go();palette();
  try{const d=await (await fetch('/api/scripts')).json();scripts=d.scripts||[]}catch(e){}

@@ -94,7 +94,8 @@ namespace
                 o.add(",\"ago\":%lld}", (long long)((nowMs() - e[i].at_ms) / 1000));
             }
         }
-        o.add("]},\"hold\":%s,\"active\":%s,\"step\":", Lift::holdingDoor() ? "true" : "false",
+        o.add("]},\"jobSeq\":%lu,\"lastOk\":%s", (unsigned long)Trip::jobSeq(), Trip::lastOk() ? "true" : "false");
+        o.add(",\"hold\":%s,\"active\":%s,\"step\":", Lift::holdingDoor() ? "true" : "false",
               Trip::active() ? "true" : "false");
         o.str(Trip::step());
         o.add(",\"floors\":[");

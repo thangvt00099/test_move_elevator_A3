@@ -44,6 +44,8 @@ namespace
 
     QueueHandle_t g_q;
     volatile bool g_active = false;
+    volatile uint32_t g_jobseq = 0; // tăng mỗi việc (web phân biệt kết quả mới / cũ)
+    volatile bool g_lastok = true;
     volatile bool g_stop = false;
     volatile bool g_robot_log = true;
     char g_step[64] = "rảnh";
@@ -979,6 +981,7 @@ namespace
                 g_stop = false;
                 g_err[0] = 0;
                 g_door_zone = false;
+                g_jobseq = g_jobseq + 1;
                 g_active = true;
                 int64_t t0 = nowMs();
                 bool ok = false;
@@ -1024,6 +1027,7 @@ namespace
                 if (!ok)
                     onFailure(req.type != JOB_LIFT_CALL && req.type != JOB_LIFT_FREE);
                 std::snprintf(g_step, sizeof(g_step), ok ? "rảnh (việc trước: xong)" : "rảnh (việc trước: lỗi)");
+                g_lastok = ok;
                 g_active = false;
                 continue;
             }
@@ -1267,6 +1271,8 @@ namespace Trip
     }
 
     bool active() { return g_active; }
+    uint32_t jobSeq() { return g_jobseq; }
+    bool lastOk() { return g_lastok; }
     const char *step() { return g_step; }
     void setRobotLog(bool on) { g_robot_log = on; }
 } // namespace Trip

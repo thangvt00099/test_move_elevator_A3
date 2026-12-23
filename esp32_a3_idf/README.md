@@ -140,7 +140,8 @@ Tạo lộ trình bằng cách ghép khối, **không cần sửa code hay nạp
 - **Sửa:** điền tên plan / bản đồ / số tầng ngay trên khối. Bấm "↻ Tải map/plan từ robot" để có gợi ý tên (ESP32 sẽ đăng nhập robot → web Allytool bị đăng xuất).
 - **Đổi thứ tự / xoá:** kéo khối lên xuống, nút ↑ ↓ ⧉ ✕, hoặc kéo khối thả về bảng trái để xoá.
 - **Lưu:** "💾 Lưu vào ESP32" (tối đa 8 kịch bản, 64 khối mỗi kịch bản, lưu trong NVS – khởi động lại không mất). "⬇ Xuất file" / "⬆ Nhập file" để sao lưu JSON.
-- **Chạy:** "▶ Chạy" cả kịch bản, hoặc "⏭ Chạy từng khối" – xong mỗi khối dừng chờ "⏯ Tiếp tục". Khối đang chạy sáng vàng, khối xong có ✓, khối lỗi viền đỏ. ■ DỪNG để dừng.
+- **Chạy:** "▶ Chạy" cả kịch bản, hoặc "⏭ Chạy từng khối" – xong mỗi khối dừng chờ "⏯ Tiếp tục". Trên mỗi khối có thêm **▶** (chạy riêng khối đó) và **⏭** (chạy từ khối đó tới hết, từng khối) để thử một bước giữa lộ trình; ESP32 vẫn kiểm tra bản đồ / plan tính từ bản đồ robot đang ở.
+- **Kết quả cũ:** chỉ hiện kết quả của việc chạy sau khi mở trang. Bấm ■ DỪNG, bấm vào thông báo kết quả (✕) hoặc tải lại trang là ẩn. Khối đang chạy sáng vàng, khối xong có ✓, khối lỗi viền đỏ. ■ DỪNG để dừng.
 
 | Nhóm | Khối | Làm gì |
 |---|---|---|

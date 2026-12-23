@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 // Chuyến đi thang máy: tầng src → tầng dst (chỉ số trong FLOORS[] của config.h).
 // Chạy trong task riêng; Console chỉ ra lệnh start/stop.
 struct Script;
@@ -20,6 +21,8 @@ namespace Trip
     bool start(int src, int dst); // false nếu đang chạy chuyến khác / cấu hình thiếu
     void stop();                  // yêu cầu dừng: robot quit, giữ cửa nếu robot có thể đang ở cửa
     bool active();
+    uint32_t jobSeq(); // số thứ tự việc gần nhất (tăng khi bắt đầu việc mới)
+    bool lastOk();     // việc gần nhất xong (true) hay lỗi / bị dừng (false)
     const char *step();        // bước hiện tại (để in trạng thái)
     void setRobotLog(bool on); // in log robot khi không chạy chuyến
     void checkFloors(); // tra mapId/planId theo tên trong config.h, in kết quả
