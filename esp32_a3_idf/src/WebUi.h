@@ -1,183 +1,326 @@
 #pragma once
-// Giao diện web điều khiển (1 trang, có sidebar): http://192.168.4.1
-//   #home   Tổng quan   – trạng thái, chạy nhanh kịch bản / lộ trình, log gần đây
-//   #blocks Kịch bản    – ghép khối kiểu Scratch, lưu vào ESP32, chạy cả bài / từng khối
-//   #lift   Thang máy   – trạng thái thang, gọi / nhả / giữ cửa
-//   #robot  Robot       – bản đồ, plan, định vị, nhiệm vụ
-//   #log    Log         – log đầy đủ, lọc, gõ lệnh như Serial
+// Giao diện web điều khiển (1 trang): http://192.168.4.1
+//   #home   Tổng quan  – việc đang chạy, trạng thái robot / thang, chạy nhanh lộ trình, log gần đây
+//   #blocks Lộ trình   – ghép khối kiểu Scratch, lưu vào ESP32, chạy cả bài / từng khối / riêng 1 khối
+//   #lift   Thang máy  – trạng thái thang, gọi / nhả / cửa
+//   #robot  Robot      – bản đồ, plan, định vị, nhiệm vụ
+//   #log    Log        – log đầy đủ, lọc, gõ lệnh như Serial
+// Máy tính: sidebar bên trái. Điện thoại: thanh tab dưới đáy. Có chế độ sáng / tối (lưu trong trình duyệt).
 inline constexpr char UI_PAGE[] = R"HTML(<!DOCTYPE html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Robot A3 · ESP32</title>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1426"><title>Robot A3 · ESP32</title>
+<script>document.documentElement.dataset.theme=localStorage.a3theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
 <style>
-:root{--side:#111827;--side2:#1f2937;--sideTx:#cbd5e1;--bg:#f3f5f9;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;
---acc:#2563eb;--accS:#dbeafe;--ok:#16a34a;--okS:#dcfce7;--warn:#d97706;--warnS:#fef3c7;--bad:#dc2626;--badS:#fee2e2;
---robot:#4c97ff;--map:#9966ff;--lift:#ff8c1a;--ctl:#59c059;--r:12px}
+:root{--bg:#f4f6fb;--bg2:#eef1f8;--card:#fff;--ink:#0f172a;--ink2:#334155;--mut:#6b7590;--line:#e4e8f1;--line2:#d5dbe8;--hov:#f6f8fc;
+--acc:#4f5ff6;--acc2:#6d4ff6;--accS:#eceeff;--accT:#3340c9;--ok:#12a150;--okS:#e3f7ec;--okT:#0b6b35;--warn:#d98a07;--warnS:#fff4dc;--warnT:#8a5300;
+--bad:#e0383e;--badS:#ffe8e8;--badT:#a3151b;--sh:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.05);--shH:0 10px 30px rgba(16,24,40,.12);
+--side:#0d1426;--side2:#18213a;--sideTx:#a7b1c9;--robot:#4c97ff;--map:#9a6bff;--lift:#ff8c1a;--ctl:#36b55a;--r:16px;--dot:#d9deea;--inpBg:#fff}
+[data-theme=dark]{--bg:#0a0f1d;--bg2:#0e1424;--card:#121a2d;--ink:#e7ebf5;--ink2:#c3cadb;--mut:#8792ad;--line:#1f2942;--line2:#2b3754;--hov:#172038;
+--accS:#1f2550;--accT:#a9b2ff;--okS:#0f2e21;--okT:#6fe0a0;--warnS:#33270c;--warnT:#f5c56b;--badS:#3a1418;--badT:#ff9b9f;
+--sh:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);--shH:0 12px 32px rgba(0,0,0,.45);--side:#070b16;--side2:#141c31;--dot:#1c2540;--inpBg:#0d1424}
 *{box-sizing:border-box}html,body{height:100%}
-body{margin:0;font:14.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-button,input,select{font:inherit}
-/* ---------- khung ---------- */
-#side{position:fixed;inset:0 auto 0 0;width:232px;background:var(--side);color:var(--sideTx);display:flex;flex-direction:column;z-index:20;transition:transform .2s}
-.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px}
-.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:grid;place-items:center;color:#fff;font-weight:800}
-.brand b{color:#fff;font-size:15px;display:block}.brand small{color:#94a3b8;font-size:12px}
-nav{padding:6px 10px;display:flex;flex-direction:column;gap:2px}
-nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;color:var(--sideTx);text-decoration:none;font-weight:500}
-nav a:hover{background:var(--side2);color:#fff}nav a.on{background:var(--acc);color:#fff}
-nav a .ic{width:20px;text-align:center;font-size:16px}
-.sfoot{margin-top:auto;padding:14px 16px;border-top:1px solid #273244;font-size:12.5px;display:grid;gap:7px}
-.sfoot div{display:flex;justify-content:space-between;gap:8px}.sfoot span:first-child{color:#94a3b8}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;background:#64748b}
-.dot.ok{background:#22c55e}.dot.bad{background:#ef4444}.dot.warn{background:#f59e0b}
-#main{margin-left:232px;min-height:100%;display:flex;flex-direction:column}
-.top{position:sticky;top:0;z-index:10;background:rgba(243,245,249,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);
- display:flex;align-items:center;gap:12px;padding:10px 22px;min-height:58px}
-.top h1{font-size:18px;margin:0;font-weight:700}
-#menu{display:none;border:0;background:none;font-size:22px;padding:4px 6px;cursor:pointer}
-.job{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:600;background:#e2e8f0;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
-.chip.ok{background:var(--okS);color:#166534}.chip.warn{background:var(--warnS);color:#92400e}.chip.bad{background:var(--badS);color:#991b1b}.chip.acc{background:var(--accS);color:#1e40af}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 13px;font-weight:500;cursor:pointer;white-space:nowrap}
-.btn:hover{border-color:#cbd5e1;background:#f8fafc}.btn:active{transform:translateY(1px)}.btn:disabled{opacity:.45;cursor:default;transform:none}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.go{background:var(--ok);border-color:var(--ok);color:#fff}
-.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;padding:8px 16px}
-.btn.sm{padding:5px 9px;font-size:13px}.btn.ghost{background:transparent}
-.page{display:none;padding:20px 22px 28px;max-width:1240px;width:100%}.page.on{display:block}
-.grid{display:grid;gap:16px}.grid>*,.bk>*{min-width:0}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.g32{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.card h3{margin:0 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);display:flex;align-items:center;gap:8px}
-.card h3 .r{margin-left:auto;text-transform:none;letter-spacing:0}
-.card h3.mt{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
-.stat .lbl{color:var(--mut);font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.stat .val{font-size:22px;font-weight:700;margin:6px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat .sub{color:var(--mut);font-size:13px;min-height:20px}
+body{margin:0;font:14.5px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;transition:background .2s}
+button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
+.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.i.f{fill:currentColor;stroke:none}.i.s{width:15px;height:15px}
+/* ---------- sidebar ---------- */
+#side{position:fixed;inset:0 auto 0 0;width:248px;background:var(--side);color:var(--sideTx);display:flex;flex-direction:column;z-index:20;
+ background-image:radial-gradient(120% 60% at 0 0,rgba(79,95,246,.22),transparent 60%)}
+.brand{display:flex;align-items:center;gap:12px;padding:22px 20px 18px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#5b6cff,#9a5bff);display:grid;place-items:center;color:#fff;font-weight:800;letter-spacing:-.02em;box-shadow:0 6px 18px rgba(91,108,255,.45)}
+.brand b{color:#fff;font-size:15.5px;display:block;letter-spacing:-.01em}.brand small{color:#7c87a3;font-size:12px}
+.navh{padding:14px 22px 6px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#56607a}
+#side nav{padding:0 12px;display:flex;flex-direction:column;gap:2px}
+#side nav a{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;color:var(--sideTx);text-decoration:none;font-weight:500;transition:background .15s,color .15s}
+#side nav a:hover{background:var(--side2);color:#fff}
+#side nav a.on{background:linear-gradient(90deg,rgba(91,108,255,.28),rgba(91,108,255,.08));color:#fff}
+#side nav a.on::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:#7c8bff}
+#side nav a .i{opacity:.85}#side nav a.on .i{color:#9aa6ff;opacity:1}
+.sfoot{margin:auto 12px 12px;padding:14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);font-size:12.5px;display:grid;gap:9px}
+.sfoot>div{display:flex;justify-content:space-between;align-items:center;gap:8px}.sfoot>div>span:first-child{color:#6f7a95}.sfoot>div>span:last-child{color:#d5dbea;font-weight:500}
+.theme{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid rgba(255,255,255,.08);background:transparent;color:var(--sideTx);border-radius:9px;padding:7px;cursor:pointer;margin-top:2px}
+.theme:hover{background:var(--side2);color:#fff}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;background:#64748b;flex:none}
+.dot.ok{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}.dot.bad{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.18)}.dot.warn{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.18)}
+/* ---------- khung chính ---------- */
+#main{margin-left:248px;min-height:100%;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:blur(10px);
+ border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:12px 28px;min-height:68px}
+.ttl h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.015em}.ttl p{margin:1px 0 0;color:var(--mut);font-size:12.5px}
+.tlogo,.btn.tth{display:none}
+.job{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;background:var(--bg2);color:var(--ink2);border:1px solid var(--line);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.55;flex:none}
+.chip.ok{background:var(--okS);color:var(--okT);border-color:transparent}.chip.warn{background:var(--warnS);color:var(--warnT);border-color:transparent}
+.chip.bad{background:var(--badS);color:var(--badT);border-color:transparent}.chip.acc{background:var(--accS);color:var(--accT);border-color:transparent}
+.chip.acc::before{opacity:1;animation:blink 1.2s infinite}.chip.plain::before{display:none}
+@keyframes blink{50%{opacity:.25}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;
+ font-weight:600;font-size:13.5px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,box-shadow .15s,transform .05s;text-decoration:none}
+.btn:hover{background:var(--hov);border-color:var(--mut)}.btn:active{transform:translateY(1px)}.btn:disabled{opacity:.4;cursor:default;transform:none}
+.btn.pri{background:linear-gradient(180deg,#5d6bff,var(--acc));border-color:transparent;color:#fff;box-shadow:0 2px 8px rgba(79,95,246,.35)}.btn.pri:hover{filter:brightness(1.07)}
+.btn.go{background:linear-gradient(180deg,#1cb35f,var(--ok));border-color:transparent;color:#fff;box-shadow:0 2px 8px rgba(18,161,80,.3)}.btn.go:hover{filter:brightness(1.07)}
+.btn.stop{background:linear-gradient(180deg,#f04a50,var(--bad));border-color:transparent;color:#fff;font-weight:800;letter-spacing:.03em;padding:9px 18px;box-shadow:0 3px 12px rgba(224,56,62,.4)}
+.btn.stop:hover{filter:brightness(1.08)}
+.btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px;gap:5px}.btn.ghost{background:transparent;border-color:transparent;color:var(--mut)}.btn.ghost:hover{background:var(--hov);color:var(--ink)}
+.btn.ic{padding:6px;width:32px;height:32px}.btn.sm.ic{width:28px;height:28px;padding:0}
+.btn.wait{opacity:.6;pointer-events:none}
+.page{display:none;padding:24px 28px 40px;max-width:1320px;width:100%;animation:fade .2s ease-out}.page.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}}
+.grid{display:grid;gap:18px}.grid>*,.bk>*{min-width:0}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g32{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}.mt{margin-top:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--sh)}
+.ch{display:flex;align-items:center;gap:10px;margin:-2px 0 16px}.ch h3{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.ch .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.ch .bx{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--accS);color:var(--accT);flex:none}
+.bx.robot{background:color-mix(in srgb,var(--robot) 15%,transparent);color:var(--robot)}.bx.map{background:color-mix(in srgb,var(--map) 15%,transparent);color:var(--map)}
+.bx.lift{background:color-mix(in srgb,var(--lift) 15%,transparent);color:var(--lift)}.bx.ctl{background:color-mix(in srgb,var(--ctl) 15%,transparent);color:var(--ctl)}
+.sec{margin:22px 0 12px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.07em;display:flex;align-items:center;gap:8px}
+.sec .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row+.row{margin-top:10px}
-.inp{border:1px solid var(--line);border-radius:9px;padding:8px 11px;background:#fff;min-width:0}
-.inp:focus{outline:2px solid var(--accS);border-color:var(--acc)}
-.hint{color:var(--mut);font-size:13px}.mt{margin-top:16px}
-.list{display:flex;flex-direction:column}.li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
-.li:first-child{border-top:0}.li .nm{font-weight:600}.li .ds{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.li .grow{flex:1;min-width:0}
-@media(max-width:520px){.li{flex-wrap:wrap}.li .grow{flex-basis:100%}.card h3 .r .btn{padding:4px 8px}}
-.empty{color:var(--mut);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:10px}
-.bar{height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
-.logv{background:#0b1220;color:#d6dde6;border-radius:10px;padding:10px 12px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow:auto}
-.logv .e{color:#fca5a5}.logv .k{color:#86efac}.logv .c{color:#93c5fd}
-/* thang */
-.liftbox{display:flex;gap:22px;align-items:center}
-.floor{width:116px;height:116px;border-radius:20px;background:linear-gradient(160deg,#1e293b,#0f172a);color:#fff;display:grid;place-items:center;flex:none}
-.floor b{font-size:50px;line-height:1}.floor small{display:block;color:#94a3b8;font-size:12px;text-align:center}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:center}.kv span{color:var(--mut)}
-.rssi{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:6px}.rssi i{width:4px;background:#cbd5e1;border-radius:1px}.rssi i.on{background:var(--ok)}
-.flbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.flbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px;text-align:left;cursor:pointer}
-.flbtn:hover{border-color:var(--lift);background:#fff7ed}.flbtn b{display:block;font-size:20px}.flbtn span{color:var(--mut);font-size:12.5px}
-/* robot */
-.maprow{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}.maprow.cur{border-color:var(--acc);background:#f8fbff}
-.maprow .hd{display:flex;align-items:center;gap:8px}.maprow .hd b{flex:1}
-.plans{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.pl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 11px;font-size:13px;background:#fff}
-.pl button{border:0;background:var(--robot);color:#fff;border-radius:999px;width:24px;height:24px;cursor:pointer}
-/* khối */
-.bk{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
-#palette{position:sticky;top:74px;max-height:calc(100vh - 92px);overflow:auto}
-.cat{margin:14px 0 6px;font-size:12px;font-weight:700;color:var(--mut);display:flex;align-items:center;gap:7px;text-transform:uppercase;letter-spacing:.04em}
+.inp{border:1px solid var(--line2);border-radius:10px;padding:8px 12px;background:var(--inpBg);min-width:0;transition:border-color .15s,box-shadow .15s}
+.inp:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 20%,transparent)}
+.hint{color:var(--mut);font-size:12.5px}
+.empty{color:var(--mut);text-align:center;padding:26px 16px;border:1.5px dashed var(--line2);border-radius:12px;font-size:13.5px}
+/* ---------- tổng quan ---------- */
+.hero{display:flex;align-items:center;gap:18px;padding:22px 24px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 120% at 100% 0,var(--hc,transparent),transparent 70%);opacity:.5}
+.hero .av{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:var(--bg2);color:var(--mut);flex:none}
+.hero .av .i{width:26px;height:26px}
+.hero[data-s=run]{--hc:color-mix(in srgb,var(--acc) 22%,transparent)}.hero[data-s=run] .av{background:var(--accS);color:var(--acc)}
+.hero[data-s=wait]{--hc:color-mix(in srgb,var(--warn) 22%,transparent)}.hero[data-s=wait] .av{background:var(--warnS);color:var(--warn)}
+.hero[data-s=ok]{--hc:color-mix(in srgb,var(--ok) 20%,transparent)}.hero[data-s=ok] .av{background:var(--okS);color:var(--ok)}
+.hero[data-s=bad]{--hc:color-mix(in srgb,var(--bad) 20%,transparent)}.hero[data-s=bad] .av{background:var(--badS);color:var(--bad)}
+.hero[data-s=run] .av .i{animation:spin 2.4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.hero .tx{flex:1;min-width:0;position:relative;z-index:1}.hero .lbl{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.07em}
+.hero .val{font-size:22px;font-weight:750;letter-spacing:-.02em;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero .sub{color:var(--ink2);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero .act{display:flex;gap:8px;position:relative;z-index:1}
+.bar{height:6px;background:var(--bg2);border-radius:99px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .4s}
+.tile{display:flex;flex-direction:column;gap:4px;padding:18px 20px}
+.tile .hd{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:12.5px;font-weight:600}
+.tile .hd .bx{width:30px;height:30px;border-radius:9px;display:grid;place-items:center}
+.tile .val{font-size:21px;font-weight:750;letter-spacing:-.02em;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .sub{color:var(--mut);font-size:13px;min-height:21px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.list{display:flex;flex-direction:column;gap:8px}
+.li{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);transition:border-color .15s,box-shadow .15s}
+.li:hover{border-color:var(--line2);box-shadow:var(--sh)}
+.li .av{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--accS);color:var(--acc)}
+.li .av.cfg{background:color-mix(in srgb,var(--map) 14%,transparent);color:var(--map)}
+.li .nm{font-weight:650}.li .ds{color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .grow{flex:1;min-width:0}.li .acts{display:flex;gap:4px;align-items:center}
+.li.flat{border:0;border-radius:0;padding:10px 2px;border-top:1px solid var(--line)}.li.flat:first-child{border-top:0}.li.flat:hover{box-shadow:none}
+/* ---------- log ---------- */
+.logv{background:#0a0f1c;color:#cfd7e6;border-radius:12px;padding:12px 14px;font:12.5px/1.6 ui-monospace,"JetBrains Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;overflow:auto;border:1px solid #1a2236}
+.logv .e{color:#ff9a9e}.logv .k{color:#7ee2a8}.logv .c{color:#8fb6ff}
+.logv::-webkit-scrollbar{width:10px}.logv::-webkit-scrollbar-thumb{background:#273049;border-radius:10px;border:3px solid #0a0f1c}
+.term{display:flex;align-items:center;gap:10px;background:#0a0f1c;border:1px solid #1a2236;border-radius:12px;padding:6px 6px 6px 14px;margin-top:12px}
+.term b{color:#7ee2a8;font:600 14px ui-monospace,Menlo,monospace}.term input{flex:1;background:transparent;border:0;outline:0;color:#e7ebf5;font:13.5px ui-monospace,Menlo,monospace;min-width:0}
+.tgl{display:inline-flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;cursor:pointer;user-select:none}
+.tgl input{appearance:none;width:34px;height:20px;border-radius:99px;background:var(--line2);position:relative;cursor:pointer;transition:background .15s;margin:0}
+.tgl input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tgl input:checked{background:var(--acc)}.tgl input:checked::after{left:16px}
+/* ---------- thang ---------- */
+.elev{display:flex;gap:22px;align-items:center;padding:20px;border-radius:14px;background:linear-gradient(150deg,#172036,#0b1120);color:#fff;position:relative;overflow:hidden}
+.elev::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 90% at 0 0,rgba(255,140,26,.18),transparent 70%);pointer-events:none}
+.elev .disp{width:132px;height:132px;border-radius:18px;background:#05080f;border:1px solid #232c44;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 0 30px rgba(255,140,26,.08)}
+.elev .disp b{font:700 58px/1 ui-monospace,Menlo,monospace;color:#ffb35c;text-shadow:0 0 18px rgba(255,140,26,.55);letter-spacing:-.04em}
+.elev .disp small{color:#6f7a95;font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-top:6px}
+.elev .dir{display:flex;flex-direction:column;gap:4px;color:#2b354f}.elev .dir .i{width:26px;height:26px;stroke-width:3}.elev .dir .on{color:#ffb35c;filter:drop-shadow(0 0 6px rgba(255,140,26,.7))}
+.elev.off .disp b{color:#3a4560;text-shadow:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;align-items:center;font-size:13.5px;position:relative;z-index:1}.kv span{color:#8792ad}.kv b{font-weight:600}
+.rssi{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:7px;vertical-align:-1px}.rssi i{width:4px;background:var(--line2);border-radius:1px}.rssi i.on{background:var(--ok)}
+.elev .rssi i{background:#2b354f}.elev .rssi i.on{background:#34d27b}
+.flbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.flbtn{border:1px solid var(--line2);background:var(--card);border-radius:14px;padding:14px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:12px;transition:all .15s}
+.flbtn:hover{border-color:var(--lift);background:color-mix(in srgb,var(--lift) 7%,var(--card));transform:translateY(-1px);box-shadow:var(--shH)}
+.flbtn b{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:color-mix(in srgb,var(--lift) 14%,transparent);color:var(--lift);flex:none}
+.flbtn span{color:var(--mut);font-size:12.5px;display:block}.flbtn em{font-style:normal;font-weight:650;display:block}
+.seg{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.seg .btn{justify-content:flex-start;padding:10px 12px}
+/* ---------- robot ---------- */
+.maprow{border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s}.maprow+.maprow{margin-top:10px}
+.maprow.cur{border-color:color-mix(in srgb,var(--acc) 55%,transparent);background:color-mix(in srgb,var(--acc) 5%,var(--card));box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 10%,transparent)}
+.maprow .hd{display:flex;align-items:center;gap:10px}.maprow .hd b{flex:1;font-weight:650}
+.plans{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:4px 5px 4px 12px;font-size:12.5px;font-weight:550;background:var(--card)}
+.pl:not(:has(button)){padding-right:12px}
+.pl button{border:0;background:var(--robot);color:#fff;border-radius:999px;width:24px;height:24px;cursor:pointer;display:grid;place-items:center}.pl button .i{width:11px;height:11px}
+.pl button:hover{filter:brightness(1.1)}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);font-weight:600}
+/* ---------- khối ---------- */
+.tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tb .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+.tb select{font-weight:650;min-width:180px}
+.bk{display:grid;grid-template-columns:264px minmax(0,1fr);gap:18px;align-items:start}
+#palette{position:sticky;top:88px;max-height:calc(100vh - 106px);overflow:auto;padding:16px}
+.cat{margin:16px 0 6px;font-size:11.5px;font-weight:700;color:var(--mut);display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.07em}
 .cat:first-child{margin-top:0}.cat i{width:10px;height:10px;border-radius:3px}
-.blk{position:relative;color:#fff;border-radius:8px;padding:8px 10px 8px 12px;margin:7px 0;display:flex;align-items:flex-start;gap:8px;
- font-weight:600;font-size:14px;box-shadow:0 2px 0 rgba(0,0,0,.16);cursor:grab;user-select:none}
-.blk::before{content:"";position:absolute;top:-5px;left:18px;width:22px;height:7px;border-radius:0 0 5px 5px;background:inherit}
-.blk.robot{background:var(--robot)}.blk.map{background:var(--map)}.blk.lift{background:var(--lift)}.blk.ctl{background:var(--ctl)}
-#pal .blk{font-size:13.5px}#pal .blk:hover{filter:brightness(1.06)}
-.blk input{border:0;border-radius:12px;padding:3px 9px;color:#0f172a;font-weight:500;min-width:0}
-.blk .no{background:rgba(0,0,0,.2);border-radius:10px;padding:0 7px;font-size:12px;min-width:22px;text-align:center}
-.blk .wn{flex-basis:100%;background:#fff1f2;color:#b91c1c;border-radius:6px;padding:3px 8px;font-size:12.5px;font-weight:600}
+.blk{position:relative;color:#fff;border-radius:10px;padding:9px 10px 9px 12px;margin:8px 0;display:flex;align-items:flex-start;gap:8px;
+ font-weight:600;font-size:14px;box-shadow:0 2px 0 rgba(0,0,0,.18),0 4px 10px rgba(0,0,0,.06);cursor:grab;user-select:none;transition:transform .1s,filter .1s}
+.blk::before{content:"";position:absolute;top:-5px;left:20px;width:22px;height:7px;border-radius:0 0 5px 5px;background:inherit}
+.blk.robot{background:linear-gradient(180deg,#5aa0ff,var(--robot))}.blk.map{background:linear-gradient(180deg,#a679ff,var(--map))}
+.blk.lift{background:linear-gradient(180deg,#ff9a33,var(--lift))}.blk.ctl{background:linear-gradient(180deg,#45c468,var(--ctl))}
+#pal .blk{font-size:13px;padding:7px 10px}#pal .blk:hover{filter:brightness(1.07);transform:translateX(2px)}
+.blk input{border:0;border-radius:999px;padding:3px 10px;color:#0f172a;background:#fff;font-weight:600;min-width:0}
+.blk input:focus{outline:2px solid rgba(255,255,255,.7)}
+.blk .no{background:rgba(0,0,0,.2);border-radius:999px;padding:1px 8px;font-size:12px;min-width:24px;text-align:center}
+.blk .wn{flex-basis:100%;background:#fff1f2;color:#b91c1c;border-radius:7px;padding:4px 9px;font-size:12.5px;font-weight:600}
 .blk .wn:empty{display:none}.blk input.bad{box-shadow:0 0 0 2px #dc2626}
-.blk .ph{background:rgba(255,255,255,.9);color:#334155;border-radius:10px;padding:0 8px;font-size:12px}
+.blk .ph{background:rgba(255,255,255,.85);color:#334155;border-radius:999px;padding:0 9px;font-size:12px}
 .blk .bd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1;min-width:0;min-height:26px}
-.blk .tools{margin-left:auto;display:flex;gap:3px;opacity:.75;flex:none}.blk:hover .tools{opacity:1}
-.blk .tools button{background:rgba(255,255,255,.22);border:0;color:#fff;border-radius:6px;width:26px;height:24px;cursor:pointer}
-.blk.run{outline:3px solid #fde047;outline-offset:2px;animation:pulse 1s infinite}.blk.done{opacity:.6}.blk.done .no::after{content:" ✓"}
+.blk .tools{margin-left:auto;display:flex;gap:3px;opacity:.55;flex:none;transition:opacity .15s}.blk:hover .tools{opacity:1}
+.blk .tools button{background:rgba(255,255,255,.2);border:0;color:#fff;border-radius:7px;width:27px;height:26px;cursor:pointer;display:grid;place-items:center}
+.blk .tools button .i{width:14px;height:14px}.blk .tools button:hover{background:rgba(255,255,255,.36)}.blk .tools button:disabled{opacity:.35;cursor:default}
+.blk .tools .gap{width:6px}
+.blk.run{outline:3px solid #fde047;outline-offset:2px;animation:pulse 1s infinite}.blk.done{opacity:.55}.blk.done .no::after{content:" ✓"}
 .blk.err{outline:3px solid var(--bad);outline-offset:2px}
 @keyframes pulse{50%{outline-color:#fef9c3}}
-.hat{background:#ffbf00;color:#3b2c00;border-radius:16px 16px 8px 8px;padding:10px 12px;font-weight:700;display:flex;gap:8px;align-items:center}
-.hat input{border:0;border-radius:12px;padding:4px 11px;font-weight:600;width:220px;max-width:55vw}
-#stack{min-height:40px}.ins{height:4px;background:var(--acc);border-radius:2px;margin:3px 0}
-.dropend{border:2px dashed var(--line);border-radius:10px;padding:14px;color:var(--mut);text-align:center;margin-top:8px;font-size:13px}
-.runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-.tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tb .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
-/* thông báo */
-#toasts{position:fixed;right:18px;bottom:18px;z-index:40;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
-.toast{background:#0f172a;color:#fff;border-radius:10px;padding:10px 14px;font-size:13.5px;max-width:min(420px,90vw);box-shadow:0 6px 20px rgba(15,23,42,.25);
- animation:tin .15s ease-out}.toast.ok{background:#14532d}.toast.bad{background:#991b1b}
-@keyframes tin{from{transform:translateY(8px);opacity:0}}
-.btn.wait{opacity:.6;pointer-events:none}
-/* đáp ứng */
-#scrim{display:none}
-@media(max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g32{grid-template-columns:1fr}}
-@media(max-width:820px){#side{transform:translateX(-100%)}#side.open{transform:none}#main{margin-left:0}#menu{display:block}
- #scrim.open{display:block;position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:15}
- .bk,.g2{grid-template-columns:1fr}#palette{position:static;max-height:none}.page{padding:14px}.top{padding:8px 12px}}
-@media(max-width:520px){.top{flex-wrap:wrap;gap:8px}.job{width:100%;margin-left:0}.job .chip{flex:1;max-width:none}.g4{grid-template-columns:1fr 1fr}.stat .val{font-size:18px}.liftbox{flex-direction:column;align-items:flex-start}.top h1{font-size:16px}}
+.canvas{border-radius:14px;padding:18px;min-height:280px;background:radial-gradient(var(--dot) 1.2px,transparent 1.2px) 0 0/18px 18px,var(--bg2);border:1px solid var(--line)}
+.hat{background:linear-gradient(180deg,#ffc933,#ffb300);color:#3b2c00;border-radius:18px 18px 10px 10px;padding:11px 14px;font-weight:750;display:flex;gap:10px;align-items:center;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.hat input{border:0;border-radius:999px;padding:5px 12px;font-weight:650;width:240px;max-width:55vw;background:#fff;color:#0f172a}
+#stack{min-height:40px}.ins{height:4px;background:var(--acc);border-radius:2px;margin:3px 0;box-shadow:0 0 8px var(--acc)}
+.dropend{border:2px dashed var(--line2);border-radius:12px;padding:14px;color:var(--mut);text-align:center;margin-top:10px;font-size:13px;background:color-mix(in srgb,var(--card) 60%,transparent)}
+.runbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}#runStat{margin-left:auto;display:flex;align-items:center;gap:6px;font-weight:600}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;color:var(--mut);font-size:12px}.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--bg2);color:var(--ink2)}.legend b .i{width:12px;height:12px}
+/* ---------- thông báo ---------- */
+#toasts{position:fixed;right:20px;bottom:20px;z-index:40;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{display:flex;align-items:center;gap:10px;background:#111a2e;color:#fff;border-radius:12px;padding:11px 15px;font-size:13.5px;max-width:min(440px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.25);
+ border:1px solid rgba(255,255,255,.08);animation:tin .2s ease-out}
+.toast::before{content:"";width:8px;height:8px;border-radius:50%;background:#8fb6ff;flex:none}.toast.ok::before{background:#34d27b}.toast.bad::before{background:#ff5a5f}
+.toast.bad{background:#3a1216}
+@keyframes tin{from{transform:translateY(10px) scale(.98);opacity:0}}
+/* ---------- thanh tab điện thoại ---------- */
+#tabs{display:none}
+@media(max-width:1100px){.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g32{grid-template-columns:1fr}}
+@media(max-width:860px){
+ #side{display:none}#main{margin-left:0}.top{padding:10px 14px;min-height:58px;gap:10px}.ttl p{display:none}.ttl h1{font-size:17px}
+ .tlogo{display:grid;width:34px;height:34px;border-radius:10px;font-size:13px}
+ .btn.tth{display:inline-flex}.ttl{flex:1;min-width:0}.job{margin-left:0}
+ .page{padding:14px 14px calc(92px + env(safe-area-inset-bottom))}.bk,.g2,.g3{grid-template-columns:1fr}#palette{position:static;max-height:none}
+ #tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+ #tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:10px;color:var(--mut);text-decoration:none;font-size:11px;font-weight:600}
+ #tabs a.on{color:var(--acc)}#tabs a.on .i{background:var(--accS);border-radius:8px;padding:3px 12px;width:44px;height:26px;box-sizing:border-box}
+ #toasts{bottom:calc(84px + env(safe-area-inset-bottom));right:12px;left:12px;align-items:stretch}
+ .hero{flex-wrap:wrap}.hero .act{width:100%}.hero .act .btn{flex:1}
+}
+@media(max-width:560px){.top{flex-wrap:wrap}.job{width:100%;margin-left:0}.job .chip{flex:1;max-width:none}.tile .val{font-size:18px}
+ .elev{flex-direction:column;align-items:stretch}.elev .scr{display:flex;gap:14px;align-items:center;justify-content:center}
+ .li:not(.flat){flex-wrap:wrap}.li:not(.flat) .grow{flex-basis:calc(100% - 50px)}.li .acts{width:100%;justify-content:flex-end}.blk .tools{flex-wrap:wrap}}
 </style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+<symbol id="i-lift" viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M9 9.5l3-3 3 3M9 14.5l3 3 3-3"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></symbol>
+<symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.6v14.8a1 1 0 0 0 1.5.86l12-7.4a1 1 0 0 0 0-1.72l-12-7.4A1 1 0 0 0 7 4.6z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5"/></symbol>
+<symbol id="i-step" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 20h16"/></symbol>
+<symbol id="i-ref" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
+<symbol id="i-loc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+<symbol id="i-au" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="i-ad" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-door" viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M12 3v18"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V6a1.5 1.5 0 0 1 3 0v7.5a7.5 7.5 0 0 1-7.5 7.5h-.6a7 7 0 0 1-5.9-3.2L4 14.6a1.5 1.5 0 0 1 2.5-1.7L8 15"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+<symbol id="i-chk" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20zM12 10v5M12 18h.01"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.4a10 10 0 0 1 14 0M8.5 15.9a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/></symbol>
+<symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20v-3M9 20v-7M14 20V9M19 20V4"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-arr" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-moving" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+</defs></svg>
 <aside id="side">
- <div class="brand"><div class="logo">A3</div><div><b>Robot A3</b><small>ESP32 · thang máy</small></div></div>
+ <div class="brand"><div class="logo">A3</div><div><b>Robot A3</b><small>Bộ điều khiển ESP32</small></div></div>
+ <div class="navh">Vận hành</div>
  <nav id="nav">
-  <a href="#home" data-p="home"><span class="ic">🏠</span>Tổng quan</a>
-  <a href="#blocks" data-p="blocks"><span class="ic">🧩</span>Lộ trình</a>
-  <a href="#lift" data-p="lift"><span class="ic">🛗</span>Thang máy</a>
-  <a href="#robot" data-p="robot"><span class="ic">🤖</span>Robot</a>
-  <a href="#log" data-p="log"><span class="ic">📜</span>Log</a>
+  <a href="#home" data-p="home"><svg class="i"><use href="#i-home"/></svg>Tổng quan</a>
+  <a href="#blocks" data-p="blocks"><svg class="i"><use href="#i-route"/></svg>Lộ trình</a>
+  <a href="#lift" data-p="lift"><svg class="i"><use href="#i-lift"/></svg>Thang máy</a>
+  <a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
  </nav>
+ <div class="navh">Hệ thống</div>
+ <nav><a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log &amp; lệnh</a></nav>
  <div class="sfoot">
   <div><span>ESP32</span><span id="sConn"><i class="dot"></i>…</span></div>
   <div><span>Robot</span><span id="sNet">–</span></div>
   <div><span>Thang</span><span id="sLift">–</span></div>
+  <button class="theme" onclick="theme()"><svg class="i s thIc"><use href="#i-moon"/></svg><span class="thTx">Giao diện tối</span></button>
  </div>
 </aside>
-<div id="scrim" onclick="side(false)"></div>
 <div id="main">
- <header class="top"><button id="menu" onclick="side(true)">☰</button><h1 id="title">Tổng quan</h1>
-  <div class="job"><span id="jobChip" class="chip" onclick="dismiss()">Rảnh</span><button id="contBtn" class="btn pri" style="display:none" onclick="cont()">⏯ Tiếp tục</button>
-  <button class="btn stop" onclick="stopAll()">■ DỪNG</button></div></header>
+ <header class="top"><div class="logo tlogo">A3</div><div class="ttl"><h1 id="title">Tổng quan</h1><p id="subtitle"></p></div>
+  <button class="btn ghost ic tth" title="Sáng / tối" onclick="theme()"><svg class="i s thIc"><use href="#i-moon"/></svg></button>
+  <div class="job"><span id="jobChip" class="chip" onclick="dismiss()">Rảnh</span>
+   <button id="contBtn" class="btn pri" style="display:none" onclick="cont()"><svg class="i s f"><use href="#i-play"/></svg>Tiếp tục</button>
+   <button class="btn stop" onclick="stopAll()"><svg class="i s f"><use href="#i-stop"/></svg>DỪNG</button></div></header>
 
  <!-- ===== Tổng quan ===== -->
  <section class="page" id="p-home">
-  <div class="grid g4">
-   <div class="card stat"><div class="lbl">Mạng robot</div><div class="val" id="hNet">–</div><div class="sub" id="hNetS"></div></div>
-   <div class="card stat"><div class="lbl">Thang máy</div><div class="val" id="hLift">–</div><div class="sub" id="hLiftS"></div></div>
-   <div class="card stat"><div class="lbl">Cửa thang</div><div class="val" id="hHold">–</div><div class="sub"><button class="btn sm" onclick="cmd('nhathang')">Nhả thang</button></div></div>
-   <div class="card stat"><div class="lbl">Việc đang chạy</div><div class="val" id="hJob">Rảnh</div><div class="sub" id="hJobS"></div><div class="bar"><i id="hBar"></i></div></div>
+  <div class="card hero" id="hero" data-s="idle"><div class="av"><svg class="i" id="hIc"><use href="#i-chk"/></svg></div>
+   <div class="tx"><div class="lbl">Việc đang chạy</div><div class="val" id="hJob">Rảnh</div><div class="sub" id="hJobS">Sẵn sàng nhận lệnh</div><div class="bar"><i id="hBar"></i></div></div>
+   <div class="act"><button id="contBtn2" class="btn pri" style="display:none" onclick="cont()"><svg class="i s f"><use href="#i-play"/></svg>Tiếp tục</button>
+    <button id="hideBtn" class="btn" style="display:none" onclick="dismiss()"><svg class="i s"><use href="#i-x"/></svg>Ẩn kết quả</button></div></div>
+  <div class="grid g3 mt">
+   <div class="card tile"><div class="hd"><span class="bx robot"><svg class="i s"><use href="#i-plug"/></svg></span>Kết nối robot</div><div class="val" id="hNet">–</div><div class="sub" id="hNetS"></div></div>
+   <div class="card tile"><div class="hd"><span class="bx lift"><svg class="i s"><use href="#i-lift"/></svg></span>Thang máy</div><div class="val" id="hLift">–</div><div class="sub" id="hLiftS"></div></div>
+   <div class="card tile"><div class="hd"><span class="bx ctl"><svg class="i s"><use href="#i-hand"/></svg></span>Giữ cửa thang</div><div class="val" id="hHold">–</div>
+    <div class="sub"><button class="btn sm" onclick="cmd('nhathang')"><svg class="i s"><use href="#i-door"/></svg>Nhả thang</button></div></div>
   </div>
   <div class="grid g32 mt">
-   <div class="card"><h3>▶ Chạy nhanh<span class="r"><a class="btn sm ghost" href="#blocks">Sửa lộ trình →</a></span></h3>
+   <div class="card"><div class="ch"><span class="bx"><svg class="i s f"><use href="#i-play"/></svg></span><h3>Chạy nhanh</h3><span class="r"><a class="btn sm ghost" href="#blocks">Sửa lộ trình<svg class="i s"><use href="#i-arr"/></svg></a></span></div>
     <div id="hScripts" class="list"></div>
-    <h3 class="mt">Lộ trình cố định (config.h)<span class="r hint">sửa / xoá trong config.h rồi nạp lại</span></h3><div id="hRoutes" class="list"></div></div>
-   <div class="card"><h3>📜 Log gần đây<span class="r"><a class="btn sm ghost" href="#log">Xem tất cả →</a></span></h3>
-    <div class="logv" id="hLog" style="height:330px"></div></div>
+    <div class="sec"><svg class="i s"><use href="#i-gear"/></svg>Lộ trình cố định (config.h)<span class="r hint">sửa trong config.h rồi nạp lại</span></div><div id="hRoutes" class="list"></div></div>
+   <div class="card"><div class="ch"><span class="bx"><svg class="i s"><use href="#i-term"/></svg></span><h3>Log gần đây</h3><span class="r"><a class="btn sm ghost" href="#log">Xem tất cả<svg class="i s"><use href="#i-arr"/></svg></a></span></div>
+    <div class="logv" id="hLog" style="height:380px"></div></div>
   </div>
  </section>
 
- <!-- ===== Kịch bản ===== -->
+ <!-- ===== Lộ trình ===== -->
  <section class="page" id="p-blocks">
-  <div class="card"><div class="tb">
+  <div class="card" style="padding:14px 16px"><div class="tb">
    <select id="sel" class="inp" onchange="pick(this.value)"></select>
-   <button class="btn" onclick="addScript()">＋ Mới</button><button class="btn" onclick="dupScript()">⧉ Nhân bản</button>
-   <button class="btn" onclick="delScript()">🗑 Xoá</button><span class="sep"></span>
-   <button class="btn pri" onclick="save()">💾 Lưu vào ESP32</button><span id="dirty"></span>
-   <span style="margin-left:auto" class="tb"><button class="btn sm" onclick="exportJson()">⬇ Xuất</button>
-   <label class="btn sm">⬆ Nhập<input type="file" accept=".json" hidden onchange="importJson(this)"></label></span></div></div>
+   <button class="btn" onclick="addScript()"><svg class="i s"><use href="#i-plus"/></svg>Mới</button>
+   <button class="btn ic" title="Nhân bản" onclick="dupScript()"><svg class="i s"><use href="#i-copy"/></svg></button>
+   <button class="btn ic" title="Xoá lộ trình" onclick="delScript()"><svg class="i s"><use href="#i-trash"/></svg></button><span class="sep"></span>
+   <button class="btn pri" onclick="save()"><svg class="i s"><use href="#i-save"/></svg>Lưu vào ESP32</button><span id="dirty"></span>
+   <span style="margin-left:auto" class="tb"><button class="btn sm ghost" onclick="exportJson()"><svg class="i s"><use href="#i-down"/></svg>Xuất</button>
+   <label class="btn sm ghost"><svg class="i s"><use href="#i-up"/></svg>Nhập<input type="file" accept=".json" hidden onchange="importJson(this)"></label></span></div></div>
   <div class="bk mt">
    <div id="palette" class="card"><div id="pal"></div>
-    <p class="hint">Kéo khối vào lộ trình, hoặc bấm để thêm vào cuối. Kéo khối thả về đây để xoá.</p>
-    <button class="btn sm" onclick="loadNames()">↻ Tải tên map/plan</button><p class="hint" id="namesInfo">Gợi ý tên khi gõ (ESP32 đăng nhập robot → web Allytool bị đăng xuất).</p></div>
+    <div class="sec" style="margin-top:16px">Gợi ý tên</div>
+    <button class="btn sm" style="width:100%" onclick="loadNames()"><svg class="i s"><use href="#i-ref"/></svg>Tải tên map / plan từ robot</button>
+    <p class="hint" id="namesInfo">Để gợi ý khi gõ. ESP32 đăng nhập robot → web Allytool bị đăng xuất.</p>
+    <p class="hint" style="margin-bottom:0">Kéo khối vào lộ trình, hoặc bấm để thêm vào cuối. Kéo khối thả về đây để xoá.</p></div>
    <div>
     <div class="card">
-     <div class="runbar"><button class="btn go" id="bRun" onclick="run(false)">▶ Chạy</button><button class="btn" id="bStep" onclick="run(true)">⏭ Chạy từng khối</button>
-      <span id="runStat" class="hint"></span></div>
-     <div class="hat">▶ Lộ trình <input id="name" oninput="rename(this.value)"></div>
-     <div id="stack"></div><div class="dropend" id="dropend">Thả khối vào đây</div>
+     <div class="runbar"><button class="btn go" id="bRun" onclick="run(false)"><svg class="i s f"><use href="#i-play"/></svg>Chạy</button>
+      <button class="btn" id="bStep" onclick="run(true)"><svg class="i s"><use href="#i-step"/></svg>Chạy từng khối</button><span id="runStat" class="hint"></span></div>
+     <div class="canvas"><div class="hat"><svg class="i s f"><use href="#i-play"/></svg>Lộ trình <input id="name" oninput="rename(this.value)"></div>
+      <div id="stack"></div><div class="dropend" id="dropend">＋ Thả khối vào đây</div></div>
+     <div class="legend"><span><b><svg class="i f"><use href="#i-play"/></svg></b>chạy riêng khối</span><span><b><svg class="i"><use href="#i-step"/></svg></b>chạy từ khối này, từng khối</span>
+      <span><b><svg class="i"><use href="#i-au"/></svg></b><b><svg class="i"><use href="#i-ad"/></svg></b>đổi thứ tự</span><span><b><svg class="i"><use href="#i-copy"/></svg></b>nhân bản</span></div>
     </div>
-    <div class="card mt"><h3>📜 Log</h3><div class="logv" id="bLog" style="height:190px"></div></div>
+    <div class="card mt"><div class="ch"><span class="bx"><svg class="i s"><use href="#i-term"/></svg></span><h3>Log</h3></div><div class="logv" id="bLog" style="height:200px"></div></div>
    </div>
   </div>
  </section>
@@ -185,65 +328,81 @@ nav a .ic{width:20px;text-align:center;font-size:16px}
  <!-- ===== Thang máy ===== -->
  <section class="page" id="p-lift">
   <div class="grid g2">
-   <div class="card"><h3>Trạng thái thang</h3>
-    <div class="liftbox"><div class="floor"><div><b id="lFloor">–</b><small>tầng</small></div></div>
+   <div class="card"><div class="ch"><span class="bx lift"><svg class="i s"><use href="#i-lift"/></svg></span><h3>Trạng thái thang</h3></div>
+    <div class="elev off" id="elev"><div class="scr" style="display:flex;gap:14px;align-items:center"><div class="disp"><b id="lFloor">–</b><small>Tầng</small></div>
+     <div class="dir"><svg class="i" id="dUp"><use href="#i-au"/></svg><svg class="i" id="dDn"><use href="#i-ad"/></svg></div></div>
      <div class="kv"><span>Cửa</span><b id="lDoor">–</b><span>Chuyển động</span><b id="lMot">–</b><span>Sóng LoRa</span><b id="lRssi">–</b>
       <span>Gói cuối</span><b id="lAge">–</b><span>Giữ cửa</span><b id="lHold">–</b></div></div>
-    <h3 class="mt">Lỗi / cảnh báo gần đây</h3><div id="lErrs" class="list"></div></div>
-   <div class="card"><h3>Gọi thang</h3>
-    <div class="flbtns" id="lFloors"></div>
-    <div class="row mt"><input id="fl" class="inp" type="number" placeholder="Tầng khác" style="width:130px">
-     <button class="btn pri" onclick="callFloor(val('fl'))">Gọi + giữ cửa</button></div>
-    <p class="hint">Gọi: ping → gọi tầng → chờ thang tới, mở cửa → giữ cửa. Robot không di chuyển.</p>
-    <h3 class="mt">Lệnh lẻ</h3>
-    <div class="row"><button class="btn pri" onclick="cmd('nhathang')">Nhả thang</button><button class="btn" onclick="cmd('ping')">Ping</button>
-     <button class="btn" onclick="cmd('open')">Mở cửa</button><button class="btn" onclick="cmd('close')">Đóng cửa</button>
-     <button class="btn" onclick="cmd('hold')">Giữ cửa</button><button class="btn" onclick="cmd('release')">Thôi giữ</button><button class="btn" onclick="cmd('clear')">Xoá lệnh gọi</button></div></div>
+    <div class="sec"><svg class="i s"><use href="#i-warn"/></svg>Lỗi / cảnh báo gần đây</div><div id="lErrs" class="list"></div></div>
+   <div>
+    <div class="card"><div class="ch"><span class="bx lift"><svg class="i s"><use href="#i-hand"/></svg></span><h3>Gọi thang</h3></div>
+     <div class="flbtns" id="lFloors"></div>
+     <div class="row mt"><input id="fl" class="inp" type="number" placeholder="Tầng khác" style="width:130px">
+      <button class="btn pri" onclick="callFloor(val('fl'))">Gọi + giữ cửa</button></div>
+     <p class="hint" style="margin-bottom:0">Ping → gọi tầng → chờ thang tới, mở cửa → giữ cửa. Robot không di chuyển.</p></div>
+    <div class="card mt"><div class="ch"><span class="bx lift"><svg class="i s"><use href="#i-door"/></svg></span><h3>Lệnh lẻ</h3>
+     <span class="r"><button class="btn pri sm" onclick="cmd('nhathang')">Nhả thang</button></span></div>
+     <div class="seg"><button class="btn" onclick="cmd('open')">◀▶ Mở cửa</button><button class="btn" onclick="cmd('close')">▶◀ Đóng cửa</button>
+      <button class="btn" onclick="cmd('hold')"><svg class="i s"><use href="#i-hand"/></svg>Giữ cửa</button><button class="btn" onclick="cmd('release')"><svg class="i s"><use href="#i-x"/></svg>Thôi giữ</button>
+      <button class="btn" onclick="cmd('ping')"><svg class="i s"><use href="#i-wifi"/></svg>Ping</button><button class="btn" onclick="cmd('clear')"><svg class="i s"><use href="#i-trash"/></svg>Xoá lệnh gọi</button></div></div>
+   </div>
   </div>
  </section>
 
  <!-- ===== Robot ===== -->
  <section class="page" id="p-robot">
   <div class="grid g32">
-   <div class="card"><h3>Bản đồ & plan<span class="r"><button class="btn sm" onclick="loadNames()">↻ Tải từ robot</button></span></h3>
-    <div id="rMaps"><div class="empty">Bấm “Tải từ robot” để xem bản đồ và plan.<br><span class="hint">ESP32 đăng nhập robot → web Allytool sẽ bị đăng xuất.</span></div></div></div>
+   <div class="card"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-map"/></svg></span><h3>Bản đồ &amp; plan</h3>
+    <span class="r"><button class="btn sm" onclick="loadNames()"><svg class="i s"><use href="#i-ref"/></svg>Tải từ robot</button></span></div>
+    <div id="rMaps"><div class="empty">Bấm <b>Tải từ robot</b> để xem bản đồ và plan.<br><span class="hint">ESP32 đăng nhập robot → web Allytool sẽ bị đăng xuất.</span></div></div></div>
    <div>
-    <div class="card"><h3>Nhiệm vụ</h3>
-     <div class="row"><button class="btn" onclick="cmd('status')">Đọc trạng thái</button><button class="btn" onclick="cmd('floors')">Kiểm tra config</button></div>
-     <div class="row"><button class="btn" onclick="cmd('quit')">Dừng nhiệm vụ (quit)</button><button class="btn" onclick="ask('Robot về sạc?')&&cmd('charge')">Về sạc</button></div></div>
-    <div class="card mt"><h3>Chạy plan theo tên</h3>
-     <div class="row"><input id="rPlan" class="inp" list="dl-plans" placeholder="vd EL_WAIT" style="flex:1">
-      <button class="btn go" onclick="val('rPlan')&&ask('Robot chạy plan '+val('rPlan')+'?')&&cmd('run '+val('rPlan'))">▶ Chạy</button></div>
-     <p class="hint">Chạy trên bản đồ hiện tại, xong tự hủy về sạc.</p></div>
-    <div class="card mt"><h3>Định vị</h3>
-     <div class="row"><button class="btn" onclick="cmd('locate')">Định vị tại cabin (config.h)</button></div>
-     <div class="row"><input id="lx" class="inp" type="number" step="any" placeholder="x" style="width:80px"><input id="ly" class="inp" type="number" step="any" placeholder="y" style="width:80px">
-      <input id="lyaw" class="inp" type="number" step="any" placeholder="hướng °" style="width:96px">
-      <button class="btn" onclick="val('lx')&&val('ly')&&val('lyaw')&&cmd(`locate ${val('lx')} ${val('ly')} ${val('lyaw')}`)">Định vị</button></div></div>
+    <div class="card"><div class="ch"><span class="bx robot"><svg class="i s"><use href="#i-bot"/></svg></span><h3>Nhiệm vụ</h3></div>
+     <div class="seg"><button class="btn" onclick="cmd('status')"><svg class="i s"><use href="#i-list"/></svg>Trạng thái</button>
+      <button class="btn" onclick="cmd('floors')"><svg class="i s"><use href="#i-gear"/></svg>Kiểm tra config</button>
+      <button class="btn" onclick="cmd('quit')"><svg class="i s f"><use href="#i-stop"/></svg>Dừng nhiệm vụ</button>
+      <button class="btn" onclick="ask('Robot về sạc?')&&cmd('charge')"><svg class="i s"><use href="#i-bolt"/></svg>Về sạc</button></div></div>
+    <div class="card mt"><div class="ch"><span class="bx robot"><svg class="i s f"><use href="#i-play"/></svg></span><h3>Chạy plan theo tên</h3></div>
+     <div class="row"><input id="rPlan" class="inp" list="dl-plans" placeholder="vd PLAN_WAIT" style="flex:1">
+      <button class="btn go" onclick="val('rPlan')&&ask('Robot chạy plan '+val('rPlan')+'?')&&cmd('run '+val('rPlan'))"><svg class="i s f"><use href="#i-play"/></svg>Chạy</button></div>
+     <p class="hint" style="margin-bottom:0">Chạy trên bản đồ hiện tại, xong tự hủy về sạc.</p></div>
+    <div class="card mt"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-loc"/></svg></span><h3>Định vị</h3>
+     <span class="r"><button class="btn sm" onclick="cmd('locate')">Tại cabin (config.h)</button></span></div>
+     <div class="row" style="align-items:flex-end"><label class="fld">x<input id="lx" class="inp" type="number" step="any" style="width:84px"></label>
+      <label class="fld">y<input id="ly" class="inp" type="number" step="any" style="width:84px"></label>
+      <label class="fld">hướng °<input id="lyaw" class="inp" type="number" step="any" style="width:90px"></label>
+      <button class="btn" onclick="val('lx')&&val('ly')&&val('lyaw')&&cmd(`locate ${val('lx')} ${val('ly')} ${val('lyaw')}`)"><svg class="i s"><use href="#i-loc"/></svg>Định vị</button></div></div>
    </div>
   </div>
  </section>
 
  <!-- ===== Log ===== -->
  <section class="page" id="p-log">
-  <div class="card"><div class="row"><input id="lgFilter" class="inp" placeholder="Lọc log…" style="flex:1" oninput="drawLogs()">
-   <label class="hint"><input type="checkbox" id="lgAuto" checked> Tự cuộn</label><button class="btn sm" onclick="logs=[];drawLogs()">Xoá màn hình</button></div>
-   <div class="logv mt" id="lgBox" style="height:calc(100vh - 290px);min-height:260px"></div>
-   <div class="row mt"><input id="raw" class="inp" style="flex:1" placeholder="Gõ lệnh như Serial, vd: help, status, routes…" onkeydown="if(event.key=='Enter'){cmd(this.value);this.value=''}">
-    <button class="btn pri" onclick="cmd(val('raw'));q('raw').value=''">Gửi</button></div></div>
+  <div class="card"><div class="row" style="margin-bottom:12px"><input id="lgFilter" class="inp" placeholder="Lọc log…" style="flex:1" oninput="drawLogs()">
+   <label class="tgl"><input type="checkbox" id="lgAuto" checked>Tự cuộn</label><button class="btn sm" onclick="logs=[];drawLogs()"><svg class="i s"><use href="#i-trash"/></svg>Xoá màn hình</button></div>
+   <div class="logv" id="lgBox" style="height:calc(100vh - 300px);min-height:280px"></div>
+   <div class="term"><b>&gt;</b><input id="raw" placeholder="Gõ lệnh như Serial, vd: help, status, routes…" onkeydown="if(event.key=='Enter'){cmd(this.value);this.value=''}">
+    <button class="btn pri sm" onclick="cmd(val('raw'));q('raw').value=''"><svg class="i s"><use href="#i-send"/></svg>Gửi</button></div></div>
  </section>
 </div>
+<nav id="tabs">
+ <a href="#home" data-p="home"><svg class="i"><use href="#i-home"/></svg>Tổng quan</a><a href="#blocks" data-p="blocks"><svg class="i"><use href="#i-route"/></svg>Lộ trình</a>
+ <a href="#lift" data-p="lift"><svg class="i"><use href="#i-lift"/></svg>Thang</a><a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
+ <a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log</a></nav>
 <div id="toasts"></div><datalist id="dl-plans"></datalist><datalist id="dl-maps"></datalist>
 <script>
 const q=id=>document.getElementById(id),val=id=>q(id).value.trim(),ask=m=>confirm(m);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ic=(n,c)=>`<svg class="i s ${c||''}"><use href="#i-${n}"/></svg>`;
 let ackSeq=null,ackPending=false,runOff=0,prevLift='',prevCmd='',st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
-const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',log:'Log'};
-// ---------- điều hướng ----------
-function side(o){q('side').classList.toggle('open',o);q('scrim').classList.toggle('open',o)}
+const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',log:'Log & lệnh'};
+const SUBS={home:'Trạng thái và chạy nhanh',blocks:'Ghép khối thành lộ trình, lưu trên ESP32',lift:'Theo dõi và điều khiển thang qua LoRa',robot:'Bản đồ, plan, định vị',log:'Log ESP32 và gõ lệnh như Serial'};
+// ---------- điều hướng / giao diện ----------
+function theme(t){t=t||(document.documentElement.dataset.theme=='dark'?'light':'dark');document.documentElement.dataset.theme=t;localStorage.a3theme=t;themeBtn()}
+function themeBtn(){const d=document.documentElement.dataset.theme=='dark';document.querySelectorAll('.thIc use').forEach(u=>u.setAttribute('href',d?'#i-sun':'#i-moon'));
+ document.querySelectorAll('.thTx').forEach(e=>e.textContent=d?'Giao diện sáng':'Giao diện tối')}
 function go(){let p=(location.hash||'').slice(1);if(location.pathname=='/blocks'&&!p)p='blocks';if(!TITLES[p])p='home';
  document.querySelectorAll('.page').forEach(e=>e.classList.toggle('on',e.id=='p-'+p));
- document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];side(false);drawLogs()}
+ document.querySelectorAll('#side nav a,#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];q('subtitle').textContent=SUBS[p];drawLogs()}
 window.onhashchange=go;
 // ---------- gọi ESP32 ----------
 function toast(m,k){const t=document.createElement('div');t.className='toast '+(k||'');t.textContent=m;q('toasts').appendChild(t);setTimeout(()=>t.remove(),k=='bad'?6000:3500)}
@@ -262,30 +421,38 @@ function drawLogs(){const f=val('lgFilter').toLowerCase();fill('lgBox',f?logs.fi
 function rssiBars(r){const n=r>-75?4:r>-90?3:r>-105?2:r>-118?1:0;return`<span class="rssi">${[5,8,11,14].map((h,i)=>`<i style="height:${h}px" class="${i<n?'on':''}"></i>`).join('')}</span>`}
 function paint(){if(!st)return;const L=st.lift,ss=st.script;
  const net=st.net?(st.login?['ok','Đã kết nối']:['warn','Chưa đăng nhập']):['bad','Mất kết nối'];
- q('sNet').innerHTML=`<i class="dot ${net[0]}"></i>${net[1]}`;q('hNet').textContent=st.net?st.link:'Không có';q('hNetS').textContent=st.net?`ESP32 ${st.ip} · ${net[1].toLowerCase()}`:'Kiểm tra cáp Ethernet';
+ q('sNet').innerHTML=`<i class="dot ${net[0]}"></i>${net[1]}`;
+ q('hNet').innerHTML=`<i class="dot ${net[0]}"></i>${st.net?net[1]:'Không có mạng'}`;q('hNetS').textContent=st.net?`${st.link} · ESP32 ${st.ip}`:'Kiểm tra cáp Ethernet';
  const liftOk=L.radio&&L.valid&&L.alive;
  q('sLift').innerHTML=!L.radio?'<i class="dot bad"></i>LoRa lỗi':!L.valid?'<i class="dot warn"></i>Chưa nghe':`<i class="dot ${L.alive?'ok':'bad'}"></i>Tầng ${L.floor}`;
  q('hLift').textContent=!L.radio?'LoRa lỗi':!L.valid?'Chưa nghe thấy':`Tầng ${L.floor}`;
- q('hLiftS').innerHTML=liftOk?`${rssiBars(L.rssi)}cửa ${esc(L.door)}, ${esc(L.motion)}`:L.valid?'<span style="color:var(--bad)">Mất tín hiệu</span>':'Chờ gói trạng thái từ thang';
+ q('hLiftS').innerHTML=liftOk?`${rssiBars(L.rssi)}cửa ${esc(L.door)} · ${esc(L.motion)}`:L.valid?'<span style="color:var(--bad)">Mất tín hiệu</span>':'Chờ gói trạng thái từ thang';
  q('hHold').innerHTML=st.hold?'<span style="color:var(--warn)">Đang giữ</span>':'Không giữ';
+ q('elev').classList.toggle('off',!liftOk);
  q('lFloor').textContent=L.valid?L.floor:'–';q('lDoor').textContent=L.valid?L.door:'–';q('lMot').textContent=L.valid?L.motion:'–';
- q('lRssi').innerHTML=L.valid?`${rssiBars(L.rssi)}${L.rssi} dBm`:'–';q('lAge').innerHTML=L.age>=0?(L.alive?`${(L.age/1000).toFixed(1)} s trước`:`<span style="color:var(--bad)">${Math.round(L.age/1000)} s trước – mất tín hiệu</span>`):'–';
- q('lHold').innerHTML=st.hold?'<span style="color:var(--warn)">Đang giữ cửa</span>':'Không';
- q('lErrs').innerHTML=L.errs&&L.errs.length?L.errs.map(e=>`<div class="li"><span class="chip ${/E/.test(e.code[1])?'bad':'warn'}">${esc(e.code)}</span><div class="grow">${esc(e.text)}</div><span class="hint">${e.ago}s</span></div>`).join(''):'<div class="hint">Không có</div>';
+ q('dUp').classList.toggle('on',liftOk&&/lên/i.test(L.motion));q('dDn').classList.toggle('on',liftOk&&/xuống/i.test(L.motion));
+ q('lRssi').innerHTML=L.valid?`${rssiBars(L.rssi)}${L.rssi} dBm`:'–';q('lAge').innerHTML=L.age>=0?(L.alive?`${(L.age/1000).toFixed(1)} s trước`:`<span style="color:#ff8a8f">${Math.round(L.age/1000)} s trước – mất tín hiệu</span>`):'–';
+ q('lHold').innerHTML=st.hold?'<span style="color:#ffb35c">Đang giữ cửa</span>':'Không';
+ q('lErrs').innerHTML=L.errs&&L.errs.length?L.errs.map(e=>`<div class="li flat"><span class="chip plain ${/E/.test(e.code[1])?'bad':'warn'}">${esc(e.code)}</span><div class="grow">${esc(e.text)}</div><span class="hint">${e.ago}s trước</span></div>`).join(''):'<div class="hint">Không có lỗi nào</div>';
  // việc
- const chip=q('jobChip');let txt='Rảnh',c='',pct=0;
- if(ss&&ss.active){txt=ss.waiting?`⏸ ${ss.name}: chờ Tiếp tục (khối ${ss.block+1}/${ss.count})`:`▶ ${ss.name}: khối ${ss.block+1}/${ss.count}`;c=ss.waiting?'warn':'acc';pct=100*Math.max(0,ss.block)/ss.count}
- else if(st.active){txt='▶ '+st.step;c='acc'}
- else if(st.cmd||st.liftCmd){txt='⏳ Đang chạy lệnh: '+[st.cmd,st.liftCmd].filter(x=>x).join(', ')+(st.queued?` (+${st.queued} chờ)`:'');c='acc'}
- else if(fresh()&&ss&&ss.ran&&ss.failed>=0){txt=`✘ ${ss.name}: lỗi ở khối ${ss.failed+runOff+1} ✕`;c='bad'}
- else if(fresh()&&!st.lastOk){txt='✘ Việc trước lỗi – xem log ✕';c='bad'}
- else if(fresh()&&st.lastOk){txt='✔ Việc trước xong ✕';c='ok'}
- chip.textContent=txt;chip.className='chip '+c;chip.title=/✕$/.test(txt)?'Bấm để ẩn':'';chip.style.cursor=/✕$/.test(txt)?'pointer':'';q('contBtn').style.display=ss&&ss.waiting?'':'none';
- q('hJob').textContent=st.active?(ss&&ss.active?ss.name:'Đang chạy'):'Rảnh';q('hJobS').textContent=st.active?st.step:txt.replace(/ ✕$/,'');q('hBar').style.width=(st.active?pct:0)+'%';
+ const chip=q('jobChip');let txt='Rảnh',c='',pct=0,hs='idle';
+ if(ss&&ss.active){txt=ss.waiting?`⏸ ${ss.name}: chờ Tiếp tục (khối ${ss.block+1}/${ss.count})`:`${ss.name}: khối ${ss.block+1}/${ss.count}`;c=ss.waiting?'warn':'acc';hs=ss.waiting?'wait':'run';pct=100*Math.max(0,ss.block)/ss.count}
+ else if(st.active){txt=st.step;c='acc';hs='run'}
+ else if(st.cmd||st.liftCmd){txt='Đang chạy lệnh: '+[st.cmd,st.liftCmd].filter(x=>x).join(', ')+(st.queued?` (+${st.queued} chờ)`:'');c='acc';hs='run'}
+ else if(fresh()&&ss&&ss.ran&&ss.failed>=0){txt=`✘ ${ss.name}: lỗi ở khối ${ss.failed+runOff+1} ✕`;c='bad';hs='bad'}
+ else if(fresh()&&!st.lastOk){txt='✘ Việc trước lỗi – xem log ✕';c='bad';hs='bad'}
+ else if(fresh()&&st.lastOk){txt='✔ Việc trước xong ✕';c='ok';hs='ok'}
+ const done=/✕$/.test(txt);
+ chip.textContent=txt;chip.className='chip '+c;chip.title=done?'Bấm để ẩn':'';chip.style.cursor=done?'pointer':'';
+ q('contBtn').style.display=q('contBtn2').style.display=ss&&ss.waiting?'':'none';q('hideBtn').style.display=done?'':'none';
+ const H=q('hero');if(H.dataset.s!=hs){H.dataset.s=hs;q('hIc').innerHTML=`<use href="#i-${{idle:'chk',run:'moving',wait:'pause',ok:'chk',bad:'warn'}[hs]}"/>`}
+ q('hJob').textContent=ss&&ss.active?ss.name:st.active?'Đang chạy':hs=='idle'?'Rảnh':txt.replace(/^[✘✔] /,'').replace(/ ✕$/,'');
+ q('hJobS').textContent=st.active?st.step:hs=='idle'?'Sẵn sàng nhận lệnh':hs=='run'?txt:'Bấm ✕ trên chip hoặc “Ẩn kết quả” để xoá thông báo';
+ q('hBar').style.width=(st.active?pct:0)+'%';q('hBar').parentNode.style.visibility=ss&&ss.active?'':'hidden';
  if(!q('hRoutes').dataset.done){q('hRoutes').dataset.done=1;
-  q('hRoutes').innerHTML=st.routes.length?st.routes.map(r=>`<div class="li"><div class="grow"><div class="nm">${esc(r.name)}</div><div class="ds">${esc(r.desc)}</div></div>
-   <button class="btn sm go" onclick="ask('Chạy lộ trình ${esc(r.name)}? Robot di chuyển và gọi thang thật.')&&cmd('route ${esc(r.name)}')">▶ Chạy</button></div>`).join(''):'<div class="hint">Không có</div>';
-  q('lFloors').innerHTML=st.floors.filter(f=>f.lift>-128).map(f=>`<button class="flbtn" onclick="callFloor(${f.lift})"><b>${f.lift}</b><span>${esc(f.name)}</span></button>`).join('')||'<div class="hint">Chưa điền lift_floor trong config.h</div>'}
+  q('hRoutes').innerHTML=st.routes.length?st.routes.map(r=>`<div class="li"><span class="av cfg">${ic('route')}</span><div class="grow"><div class="nm">${esc(r.name)}</div><div class="ds">${esc(r.desc)}</div></div>
+   <div class="acts"><button class="btn sm go" onclick="ask('Chạy lộ trình ${esc(r.name)}? Robot di chuyển và gọi thang thật.')&&cmd('route ${esc(r.name)}')">${ic('play','f')}Chạy</button></div></div>`).join(''):'<div class="hint">Không có</div>';
+  q('lFloors').innerHTML=st.floors.filter(f=>f.lift>-128).map(f=>`<button class="flbtn" onclick="callFloor(${f.lift})"><b>${f.lift}</b><div><em>Tầng ${f.lift}</em><span>${esc(f.name)}</span></div></button>`).join('')||'<div class="hint">Chưa điền lift_floor trong config.h</div>'}
  paintRun()}
 async function poll(){try{st=await (await fetch('/api/state')).json();
   if(ackSeq===null)ackSeq=st.active?st.jobSeq-1:st.jobSeq; // mở / tải lại trang: không hiện kết quả việc cũ
@@ -307,12 +474,12 @@ async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps'
   names.maps.forEach((m,k)=>{const d=document.createElement('datalist');d.id='dl-p-'+k;d.dataset.pm=1;d.innerHTML=m.plans.map(p=>`<option value="${esc(p)}">`).join('');document.body.appendChild(d)});
   if(S())render();
   q('namesInfo').textContent=`Robot đang ở: ${names.current||'?'} · ${names.maps.length} bản đồ, ${Object.keys(pl).length} tên plan`;
-  q('rMaps').innerHTML=names.maps.map(m=>{const c=m.name==names.current;return`<div class="maprow ${c?'cur':''}"><div class="hd"><b>🗺 ${esc(m.name)}</b>${c?'<span class="chip acc">Đang dùng</span>':
-   `<button class="btn sm" data-sw="${esc(m.name)}">Đổi sang</button>`}</div><div class="plans">${m.plans.length?m.plans.map(p=>`<span class="pl">${esc(p)}${c?`<button title="Chạy" data-run="${esc(p)}">▶</button>`:''}</span>`).join(''):'<span class="hint">Không có plan</span>'}</div></div>`}).join('')||'<div class="empty">Robot chưa có bản đồ</div>';
+  q('rMaps').innerHTML=names.maps.map(m=>{const c=m.name==names.current;return`<div class="maprow ${c?'cur':''}"><div class="hd"><span class="bx map" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center">${ic('map')}</span><b>${esc(m.name)}</b>${c?'<span class="chip acc plain">Đang dùng</span>':
+   `<button class="btn sm" data-sw="${esc(m.name)}">${ic('arr')}Đổi sang</button>`}</div><div class="plans">${m.plans.length?m.plans.map(p=>`<span class="pl">${esc(p)}${c?`<button title="Chạy plan" data-run="${esc(p)}">${ic('play','f')}</button>`:''}</span>`).join(''):'<span class="hint">Không có plan</span>'}</div></div>`}).join('')||'<div class="empty">Robot chưa có bản đồ</div>';
   q('rMaps').querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>ask('Đổi robot sang bản đồ '+b.dataset.sw+'?')&&cmd('switch '+b.dataset.sw).then(()=>setTimeout(loadNames,15000)));
   q('rMaps').querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>ask('Robot chạy plan '+b.dataset.run+'?')&&cmd('run '+b.dataset.run))}
  catch(e){q('namesInfo').textContent='Không tải được: '+e.message;q('rMaps').innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
-// ---------- kịch bản ghép khối ----------
+// ---------- lộ trình ghép khối ----------
 const CAT={robot:'Robot',map:'Bản đồ',lift:'Thang máy',ctl:'Điều khiển'};
 const DEF={
  plan:{c:'robot',p:['Chạy plan',{f:'a',l:'plans',w:9},'trên bản đồ',{f:'m',l:'maps',w:10}],d:{a:'',m:''}},charge:{c:'robot',p:['Về sạc']},quit:{c:'robot',p:['Dừng nhiệm vụ robot']},
@@ -324,13 +491,14 @@ const DEF={
 const SAMPLE={name:'12A_A10',blocks:[{t:'plan',a:'EL_WAIT',m:'Building 12A'},{t:'call',n:13},{t:'plan',a:'EL_IN',m:'Building 12A'},{t:'free'},{t:'call',n:1},
  {t:'switch',a:'Building A10_1'},{t:'loccab'},{t:'wait',n:5},{t:'plan',a:'EL_OUT',m:'Building A10_1'},{t:'free'}]};
 const S=()=>scripts[cur];
-function setDirty(v){dirty=v;q('dirty').innerHTML=v?'<span class="chip warn">● Chưa lưu</span>':'<span class="chip ok">Đã lưu</span>'}
+function setDirty(v){dirty=v;q('dirty').innerHTML=v?'<span class="chip warn">Chưa lưu</span>':'<span class="chip ok">Đã lưu</span>'}
 function blockHtml(b,i){const d=DEF[b.t];if(!d)return'';let h=i==null?'<span class="bd">':`<span class="bd"><span class="no">${i+1}</span>`;
  for(const p of d.p){if(typeof p=='string'){h+=`<span>${esc(p)}</span>`;continue}
   h+=i==null?'<span class="ph">…</span>':`<input data-i="${i}" data-f="${p.f}" ${p.n?'type="number" step="any"':''} ${p.l?`list="${p.f=='a'&&b.t=='plan'?planList(b.m):'dl-'+p.l}"`:''} style="width:${p.w+1.5}em" value="${esc(b[p.f]??'')}">`}
  if(i!=null&&b.t=='plan')h+=`<span class="wn" data-w="${i}"></span>`;
  h+='</span>';
- if(i!=null)h+=`<span class="tools"><button title="Chạy riêng khối này" data-a="one" data-i="${i}">▶</button><button title="Chạy từ khối này, từng khối" data-a="from" data-i="${i}">⏭</button><button title="Lên" data-a="up" data-i="${i}">↑</button><button title="Xuống" data-a="down" data-i="${i}">↓</button><button title="Nhân bản" data-a="dup" data-i="${i}">⧉</button><button title="Xoá" data-a="del" data-i="${i}">✕</button></span>`;
+ if(i!=null)h+=`<span class="tools"><button title="Chạy riêng khối này" data-a="one" data-i="${i}">${ic('play','f')}</button><button title="Chạy từ khối này, từng khối" data-a="from" data-i="${i}">${ic('step')}</button><span class="gap"></span>`+
+  `<button title="Lên" data-a="up" data-i="${i}">${ic('au')}</button><button title="Xuống" data-a="down" data-i="${i}">${ic('ad')}</button><button title="Nhân bản" data-a="dup" data-i="${i}">${ic('copy')}</button><button title="Xoá" data-a="del" data-i="${i}">${ic('x')}</button></span>`;
  return h}
 function palette(){let h='';for(const c in CAT){h+=`<div class="cat"><i style="background:var(--${c})"></i>${CAT[c]}</div>`;
   for(const t in DEF)if(DEF[t].c==c)h+=`<div class="blk ${c}" draggable="true" data-new="${t}">${blockHtml({t},null)}</div>`}
@@ -372,13 +540,13 @@ q('palette').ondragover=ev=>ev.preventDefault();
 q('palette').ondrop=ev=>{ev.preventDefault();const s=ev.dataTransfer.getData('text');if(s.startsWith('move:')){S().blocks.splice(+s.slice(5),1);setDirty(true);render()}};
 function pick(i){cur=+i;render()}
 function uniq(n){let k=n,i=2;while(scripts.some(s=>s.name==k))k=n+'_'+i++;return k}
-function addScript(){const n=prompt('Tên lộ trình:',uniq('kich_ban'));if(!n)return;scripts.push({name:uniq(n.trim()),blocks:[]});cur=scripts.length-1;setDirty(true);render()}
+function addScript(){const n=prompt('Tên lộ trình:',uniq('lo_trinh'));if(!n)return;scripts.push({name:uniq(n.trim()),blocks:[]});cur=scripts.length-1;setDirty(true);render()}
 function dupScript(){const c=JSON.parse(JSON.stringify(S()));c.name=uniq(c.name);scripts.push(c);cur=scripts.length-1;setDirty(true);render()}
-function delScript(){if(!ask('Xoá lộ trình '+S().name+'? (bấm Lưu để xoá hẳn trên ESP32)'))return;scripts.splice(cur,1);if(!scripts.length)scripts.push({name:'kich_ban',blocks:[]});cur=0;setDirty(true);render()}
+function delScript(){if(!ask('Xoá lộ trình '+S().name+'? (bấm Lưu để xoá hẳn trên ESP32)'))return;scripts.splice(cur,1);if(!scripts.length)scripts.push({name:'lo_trinh',blocks:[]});cur=0;setDirty(true);render()}
 function rename(v){S().name=v;setDirty(true);selList();renderHomeScripts()}
 function clean(s){return{name:s.name.trim(),blocks:s.blocks.map(b=>{const o={t:b.t};for(const k of['a','m','n','x','y','yaw'])if(k in b&&!(k=='m'&&b[k]===''))o[k]=b[k];return o})}}
-async function save(){try{await post('/api/scripts',{scripts:scripts.map(clean)});setDirty(false);renderHomeScripts()}catch(e){alert('Chưa lưu: '+e.message)}}
-function exportJson(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({scripts:scripts.map(clean)},null,1)],{type:'application/json'}));a.download='kich_ban_a3.json';a.click()}
+async function save(){try{await post('/api/scripts',{scripts:scripts.map(clean)});setDirty(false);renderHomeScripts();toast('Đã lưu vào ESP32','ok')}catch(e){alert('Chưa lưu: '+e.message)}}
+function exportJson(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({scripts:scripts.map(clean)},null,1)],{type:'application/json'}));a.download='lo_trinh_a3.json';a.click()}
 function importJson(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!Array.isArray(d.scripts))throw 0;
  for(const s of d.scripts){s.name=uniq(s.name||'nhap');scripts.push(s)}cur=scripts.length-1;setDirty(true);render()}catch(e){alert('File không đúng định dạng')}});inp.value=''}
 async function runScript(s,step,off=0,msg){if(!s.blocks.length)return alert('Lộ trình chưa có khối');
@@ -395,31 +563,31 @@ function dismiss(){if(st&&!st.active){ackSeq=st.jobSeq;paint()}}
 function stopAll(){ackPending=true;cmd('stop');if(st&&!st.active)dismiss()}
 function run(step){runScript(clean(S()),step)}
 function renderHomeScripts(){q('hScripts').innerHTML=scripts.filter(s=>s.blocks.length).map(s=>{const i=scripts.indexOf(s);
- return`<div class="li"><div class="grow"><div class="nm">${esc(s.name)}</div><div class="ds">${s.blocks.length} khối · ${esc(s.blocks.filter(b=>b.t=='plan').map(b=>b.a+(b.m?' @'+b.m:'')).join(' → ')||'—')}</div></div>
- <button class="btn sm ghost" title="Sửa" onclick="cur=${i};render();location.hash='#blocks'">✎</button><button class="btn sm ghost" title="Xoá" onclick="delSaved(${i})">🗑</button>
- <button class="btn sm" onclick="runScript(clean(scripts[${i}]),true)">⏭ Từng khối</button><button class="btn sm go" onclick="runScript(clean(scripts[${i}]),false)">▶ Chạy</button></div>`}).join('')||'<div class="empty">Chưa có lộ trình – tạo ở mục <a href="#blocks">Lộ trình</a></div>'}
+ return`<div class="li"><span class="av">${ic('route')}</span><div class="grow"><div class="nm">${esc(s.name)}</div><div class="ds">${s.blocks.length} khối · ${esc(s.blocks.filter(b=>b.t=='plan').map(b=>b.a+(b.m?' @'+b.m:'')).join(' → ')||'—')}</div></div>
+ <div class="acts"><button class="btn sm ghost ic" title="Sửa" onclick="cur=${i};render();location.hash='#blocks'">${ic('edit')}</button><button class="btn sm ghost ic" title="Xoá" onclick="delSaved(${i})">${ic('trash')}</button>
+ <button class="btn sm" title="Chạy từng khối" onclick="runScript(clean(scripts[${i}]),true)">${ic('step')}Từng khối</button><button class="btn sm go" onclick="runScript(clean(scripts[${i}]),false)">${ic('play','f')}Chạy</button></div></div>`}).join('')||'<div class="empty">Chưa có lộ trình – tạo ở mục <a href="#blocks">Lộ trình</a></div>'}
 // Xoá 1 lộ trình: chỉ xoá đúng lộ trình đó trong bản đã lưu trên ESP32 (không lưu kèm các sửa đổi chưa lưu khác)
 async function delSaved(i){const name=scripts[i].name,ss=st&&st.script;
  if(ss&&ss.active&&ss.name==name)return alert('Lộ trình đang chạy – bấm DỪNG trước');
  if(!ask(`Xoá lộ trình "${name}"? Không khôi phục được (trừ khi đã Xuất file).`))return;
  try{const d=await (await fetch('/api/scripts')).json();const list=(d.scripts||[]).filter(s=>s.name!=name);
   if(list.length!=(d.scripts||[]).length)await post('/api/scripts',{scripts:list});
-  scripts.splice(i,1);if(!scripts.length)scripts.push({name:'kich_ban',blocks:[]});if(cur>=scripts.length)cur=0;render()}
+  scripts.splice(i,1);if(!scripts.length)scripts.push({name:'lo_trinh',blocks:[]});if(cur>=scripts.length)cur=0;render()}
  catch(e){alert('Chưa xoá được: '+e.message)}}
 function paintRun(){const els=q('stack').querySelectorAll('.blk');els.forEach(e=>e.classList.remove('run','done','err'));
  const ss=st&&st.script,busy=!!(st&&st.active);q('bRun').disabled=q('bStep').disabled=busy;
  sk_busy(busy);
  if(!ss||!ss.ran||!fresh()){q('runStat').textContent='';return}
- const hide=' <button class="btn sm ghost" onclick="dismiss()">✕ Ẩn</button>';
- q('runStat').innerHTML=ss.active?(ss.waiting?'⏸ Chờ bấm Tiếp tục':'⏳ '+esc(st.step)):ss.failed>=0?`<span style="color:var(--bad)">✘ Lỗi ở khối ${ss.failed+runOff+1} – xem log</span>${hide}`:
-  ss.block>=ss.count?`<span style="color:var(--ok)">✔ Xong</span>${hide}`:hide;
+ const hide=' <button class="btn sm ghost" onclick="dismiss()">'+ic('x')+'Ẩn</button>';
+ q('runStat').innerHTML=ss.active?(ss.waiting?'<span class="chip warn">Chờ bấm Tiếp tục</span>':'<span class="chip acc">'+esc(st.step)+'</span>'):ss.failed>=0?`<span class="chip bad">Lỗi ở khối ${ss.failed+runOff+1} – xem log</span>${hide}`:
+  ss.block>=ss.count?`<span class="chip ok">Xong</span>${hide}`:hide;
  if(runSig!==JSON.stringify(clean(S())))return;
  const a=runOff,z=runOff+ss.count;
  els.forEach((e,i)=>{if(i<a||i>=z)return;const k=i-a;if(k<ss.block||ss.block>=ss.count)e.classList.add('done');if(k==ss.block&&ss.active)e.classList.add('run');if(k==ss.failed&&!ss.active)e.classList.add('err')})}
 // Đang chạy thì khoá nút chạy theo khối
 function sk_busy(b){q('stack').querySelectorAll('button[data-a="one"],button[data-a="from"]').forEach(x=>x.disabled=b)}
 window.onbeforeunload=()=>dirty?'Chưa lưu':undefined;
-(async()=>{go();palette();
+(async()=>{themeBtn();go();palette();
  try{const d=await (await fetch('/api/scripts')).json();scripts=d.scripts||[]}catch(e){}
  if(!scripts.length){scripts=[JSON.parse(JSON.stringify(SAMPLE))];render();setDirty(true)}else{render();setDirty(false)}
  poll();setInterval(poll,1000)})();
