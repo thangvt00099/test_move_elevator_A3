@@ -49,9 +49,12 @@ Trước khi biên dịch, chép `src/secrets.example.h` thành `src/secrets.h` 
 
 Trong `src/config.h`:
 
-1. `lift_floor` của từng bản đồ trong `FLOORS[]`: số tầng gửi cho thang. Đang để `FLOOR_UNSET`, nên `trip` bị chặn.
+1. `lift_floor` của từng bản đồ trong `FLOORS[]`: số tầng gửi cho thang (`FLOOR_UNSET` = chưa điền, `trip` bị chặn).
 
-   `FLOORS[]` ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"Building 12A", 13, "EL_IN", "EL_OUT", x, y, yaw}`. Firmware tự tra `mapId`/`planId` khi khởi động (lệnh `floors`) và trước mỗi chuyến. Vẽ lại bản đồ hay plan mà giữ nguyên tên thì không phải sửa gì. Nếu tên sai, log sẽ in danh sách tên robot đang có.
+   `FLOORS[]` ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"12A_CHARGE", 13, "EL_IN", "EL_OUT", "Xoay", 5.80f, 8.92f, -0.5f}`.
+   - `plan_turn` (`"Xoay"`): chạy ngay sau `EL_IN`, cửa vẫn được giữ, để robot **quay mặt ra cửa thang**. Mặt ra cửa thì laser nhìn thấy sảnh qua cửa mở, robot cách xa vách cabin hơn → định vị trong thang dễ thành công, ít báo "vị trí không an toàn" (mã 108). `""` = không xoay.
+   - `x, y, yaw`: vị trí robot trong cabin **lúc định vị trên bản đồ này**, hướng phải đúng hướng thật (đã xoay → mặt ra cửa). Lấy bằng điểm cuối plan `Xoay` của chính bản đồ đó. Sai hướng 180° là định vị thất bại.
+   - Kịch bản ghép khối: thêm khối "Chạy plan `Xoay`" ngay sau khối "Chạy plan `EL_IN`" (cùng bản đồ) để khối "Định vị tại cabin" khớp hướng. Firmware tự tra `mapId`/`planId` khi khởi động (lệnh `floors`) và trước mỗi chuyến. Vẽ lại bản đồ hay plan mà giữ nguyên tên thì không phải sửa gì. Nếu tên sai, log sẽ in danh sách tên robot đang có.
 2. `LIFT_ID`: lift_id của module A. Đang để 1 theo ví dụ trong tài liệu, cần hỏi lại bên thang máy.
 3. Khi chuyển sang Ethernet:
    - `ROBOT_LINK_ETHERNET 1`;

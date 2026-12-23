@@ -95,7 +95,10 @@
 //  lift_floor : số tầng gửi cho thang qua LoRa. FLOOR_UNSET = chưa điền → không chạy chuyến được.
 //  plan_in    : tên plan đi từ cửa thang VÀO cabin trên bản đồ này
 //  plan_out   : tên plan đi từ cabin RA ngoài trên bản đồ này
-//  x, y, yaw  : vị trí robot trong cabin (định vị sau khi đổi bản đồ), yaw tính bằng độ
+//  plan_turn  : tên plan chạy NGAY SAU plan_in (vẫn giữ cửa) để robot quay MẶT RA CỬA thang. "" = không xoay
+//  x, y, yaw  : vị trí robot trong cabin lúc định vị sau khi đổi sang bản đồ này, yaw tính bằng độ.
+//               Hướng phải đúng hướng thật của robot lúc đó: đã chạy plan_turn ở tầng đi → MẶT RA CỬA.
+//               Gợi ý: = điểm cuối plan_turn của chính bản đồ này (robot đứng sau khi xoay, mặt ra cửa).
 constexpr int FLOOR_UNSET = -128;
 
 struct FloorCfg
@@ -104,12 +107,16 @@ struct FloorCfg
     int lift_floor;
     const char *plan_in;
     const char *plan_out;
+    const char *plan_turn;
     float x, y, yaw_deg;
 };
 
 inline constexpr FloorCfg FLOORS[] = {
-    {"Building 12A", 13, "EL_IN", "EL_OUT", 2.85f, 0.15f, 179.0f},
-    {"Building A10_1", 1, "EL_IN", "EL_OUT", 2.89f, 0.10f, 177.0f},
+    // Đọc từ robot 23/12/2026. x, y, yaw = robot trong cabin, MẶT RA CỬA (= điểm cuối plan Xoay của bản đồ đó)
+    //  tên bản đồ    tầng  plan_in  plan_out  plan_turn   x       y       yaw°
+    {"12A_CHARGE",    13,   "EL_IN", "EL_OUT", "Xoay",     5.80f,  8.92f,   -0.5f},  // chưa có EL_OUT trên robot
+    {"Sanh_A10",       1,   "EL_IN", "EL_OUT", "Xoay",    -0.62f, -0.03f, -179.0f},
+    {"12A",           13,   "EL_IN", "EL_OUT", "",         0.02f, -0.02f,    1.5f},  // chưa có EL_IN, Xoay; = điểm đầu EL_OUT
 };
 inline constexpr int FLOOR_COUNT = sizeof(FLOORS) / sizeof(FLOORS[0]);
 
@@ -132,8 +139,8 @@ struct RouteCfg
 };
 
 inline constexpr RouteCfg ROUTES[] = {
-    // Quy trình: EL_WAIT tới cửa thang → gọi thang → EL_IN → thang chạy → đổi map, định vị → EL_OUT → nhả thang
-    {"12A_A10", 0, "EL_WAIT", 1, ""},
-    {"A10_12A", 1, "EL_WAIT", 0, ""},
+    // Quy trình: PLAN_WAIT tới cửa thang → gọi thang → EL_IN → Xoay → thang chạy → đổi map, định vị → EL_OUT → nhả thang
+    {"12A_A10", 0, "PLAN_WAIT", 1, ""},
+    {"A10_12A", 1, "", 0, ""}, // Sanh_A10 chưa có plan tới cửa thang; 12A_CHARGE chưa có EL_OUT
 };
 inline constexpr int ROUTE_COUNT = sizeof(ROUTES) / sizeof(ROUTES[0]);

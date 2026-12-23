@@ -510,6 +510,7 @@ namespace
         char map_id[40] = "";
         char plan_in[40] = "";
         char plan_out[40] = "";
+        char plan_turn[40] = "";
     };
 
     bool resolveFloor(const FloorCfg &f, FloorIds &ids, bool need_in, bool need_out)
@@ -553,6 +554,13 @@ namespace
         if (!resolveFloor(src, a, true, false) || !resolveFloor(dst, b, false, true))
             return false;
         logf("  '%s' %s = %s, '%s' %s = %s", src.name, src.plan_in, a.plan_in, dst.name, dst.plan_out, b.plan_out);
+        if (src.plan_turn[0])
+        {
+            int r = robot.findPlanId(a.map_id, src.plan_turn, a.plan_turn, sizeof(a.plan_turn));
+            if (r <= 0)
+                return fail("bản đồ '%s' %s plan xoay '%s'", src.name, r == 0 ? "không có" : "không đọc được",
+                            src.plan_turn);
+        }
         if (!onMap(a.map_id, src.name))
             return false;
         if (!precheck())
@@ -567,6 +575,12 @@ namespace
         g_door_zone = true;
         if (!runPlan(a.plan_in, src.plan_in, true))
             return false;
+        if (src.plan_turn[0])
+        {
+            setStep("2b. Robot xoay mặt ra cửa ('%s')", src.plan_turn);
+            if (!runPlan(a.plan_turn, src.plan_turn, true))
+                return false;
+        }
         g_door_zone = false;
 
         setStep("3. Thang chở robot tới tầng %d", dst.lift_floor);
@@ -1216,11 +1230,26 @@ namespace Trip
                 std::snprintf(tang, sizeof(tang), "CHƯA ĐIỀN");
             else
                 std::snprintf(tang, sizeof(tang), "%d", f.lift_floor);
-            if (resolveFloor(f, ids, true, true))
-                logf(" %d: '%s' (tầng thang %s) ✔ map %.8s…, %s %.8s…, %s %.8s…", i, f.name, tang, ids.map_id,
-                     f.plan_in, ids.plan_in, f.plan_out, ids.plan_out);
-            else
+            if (!resolveFloor(f, ids, false, false))
+            {
                 logf(" %d: '%s' (tầng thang %s) ✘ %s", i, f.name, tang, g_err);
+                continue;
+            }
+            // từng plan riêng: thiếu plan chỉ làm hỏng chiều đi / chiều về tương ứng
+            const char *names[3] = {f.plan_in, f.plan_out, f.plan_turn};
+            const char *roles[3] = {"vào", "ra", "xoay"};
+            char line[200];
+            int k = std::snprintf(line, sizeof(line), " %d: '%s' (tầng thang %s, cabin %.2f %.2f %.0f°) map ✔", i, f.name,
+                                  tang, f.x, f.y, f.yaw_deg);
+            for (int j = 0; j < 3; j++)
+            {
+                if (!names[j][0] || k >= int(sizeof(line)) - 40)
+                    continue;
+                char id[40];
+                int r = robot.findPlanId(ids.map_id, names[j], id, sizeof(id));
+                k += std::snprintf(line + k, sizeof(line) - k, ", %s %s %s", roles[j], names[j], r > 0 ? "✔" : "✘");
+            }
+            logf("%s", line);
         }
     }
 
