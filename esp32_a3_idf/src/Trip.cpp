@@ -1059,6 +1059,13 @@ namespace Trip
             logf("Chưa điền lift_floor cho '%s' / '%s' trong config.h", FLOORS[src].name, FLOORS[dst].name);
             return false;
         }
+        if (!FLOORS[src].plan_in[0] || !FLOORS[dst].plan_out[0])
+        {
+            logf("Bản đồ '%s' không dùng để vào thang hoặc '%s' không dùng để ra thang (plan_in / plan_out trống "
+                 "trong config.h) – chọn bản đồ khác, xem 'floors'",
+                 FLOORS[src].name, FLOORS[dst].name);
+            return false;
+        }
         Request r{};
         r.type = JOB_TRIP;
         r.src = src;
@@ -1119,6 +1126,12 @@ namespace Trip
         if (FLOORS[r->src].lift_floor == FLOOR_UNSET || FLOORS[r->dst].lift_floor == FLOOR_UNSET)
         {
             logf("Chưa điền lift_floor cho '%s' / '%s' trong config.h", FLOORS[r->src].name, FLOORS[r->dst].name);
+            return false;
+        }
+        if (!FLOORS[r->src].plan_in[0] || !FLOORS[r->dst].plan_out[0])
+        {
+            logf("Lộ trình '%s': '%s' không có plan vào thang hoặc '%s' không có plan ra thang trong config.h", name,
+                 FLOORS[r->src].name, FLOORS[r->dst].name);
             return false;
         }
         Request q{};

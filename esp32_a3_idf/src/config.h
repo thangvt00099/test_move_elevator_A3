@@ -113,10 +113,15 @@ struct FloorCfg
 
 inline constexpr FloorCfg FLOORS[] = {
     // Đọc từ robot 23/12/2026. x, y, yaw = robot trong cabin, MẶT RA CỬA (= điểm cuối plan Xoay của bản đồ đó)
+    // Mỗi bản đồ chỉ có 1 điểm mốc (trạm sạc / điểm xuất phát) nên tầng 13 dùng 2 bản đồ:
+    //   đi XUỐNG: 12A_CHARGE (PLAN_WAIT, EL_IN, Xoay) → thang → Sanh_A10 (định vị cabin, EL_OUT)
+    //   đi LÊN  : Sanh_A10 (EL_IN, Xoay) → thang → 12A (định vị cabin, EL_OUT, GO_HOME tới gần sạc)
+    //             → đổi sang 12A_CHARGE, robot tự định vị theo trạm sạc
+    // "" = bản đồ đó không dùng cho bước này (không phải lỗi thiếu plan).
     //  tên bản đồ    tầng  plan_in  plan_out  plan_turn   x       y       yaw°
-    {"12A_CHARGE",    13,   "EL_IN", "EL_OUT", "Xoay",     5.80f,  8.92f,   -0.5f},  // chưa có EL_OUT trên robot
-    {"Sanh_A10",       1,   "EL_IN", "EL_OUT", "Xoay",    -0.62f, -0.03f, -179.0f},
-    {"12A",           13,   "EL_IN", "EL_OUT", "",         0.02f, -0.02f,    1.5f},  // chưa có EL_IN, Xoay; = điểm đầu EL_OUT
+    {"12A_CHARGE",    13,   "EL_IN", "",       "Xoay",     5.80f,  8.92f,   -0.5f},  // chỉ để VÀO thang ở tầng 13
+    {"Sanh_A10",       1,   "EL_IN", "EL_OUT", "Xoay",    -0.62f, -0.03f, -179.0f},  // tầng 1: vào và ra
+    {"12A",           13,   "",      "EL_OUT", "",         0.02f, -0.02f,    1.5f},  // chỉ để RA thang ở tầng 13 (= điểm đầu EL_OUT)
 };
 inline constexpr int FLOOR_COUNT = sizeof(FLOORS) / sizeof(FLOORS[0]);
 
@@ -141,6 +146,8 @@ struct RouteCfg
 inline constexpr RouteCfg ROUTES[] = {
     // Quy trình: PLAN_WAIT tới cửa thang → gọi thang → EL_IN → Xoay → thang chạy → đổi map, định vị → EL_OUT → nhả thang
     {"12A_A10", 0, "PLAN_WAIT", 1, ""},
-    {"A10_12A", 1, "", 0, ""}, // Sanh_A10 chưa có plan tới cửa thang; 12A_CHARGE chưa có EL_OUT
+    // Đi lên: ra thang trên bản đồ 12A rồi GO_HOME tới gần sạc. Bước đổi sang 12A_CHARGE sau đó làm bằng
+    // kịch bản ghép khối (lộ trình cố định không có bước đổi bản đồ cuối). Sanh_A10 chưa có plan tới cửa thang.
+    {"A10_12A", 1, "", 2, "GO_HOME"},
 };
 inline constexpr int ROUTE_COUNT = sizeof(ROUTES) / sizeof(ROUTES[0]);

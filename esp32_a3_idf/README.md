@@ -51,7 +51,7 @@ Trong `src/config.h`:
 
 1. `lift_floor` của từng bản đồ trong `FLOORS[]`: số tầng gửi cho thang (`FLOOR_UNSET` = chưa điền, `trip` bị chặn).
 
-   `FLOORS[]` ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"12A_CHARGE", 13, "EL_IN", "EL_OUT", "Xoay", 5.80f, 8.92f, -0.5f}`.
+   `FLOORS[]` ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"Sanh_A10", 1, "EL_IN", "EL_OUT", "Xoay", -0.62f, -0.03f, -179.0f}`.
    - `plan_turn` (`"Xoay"`): chạy ngay sau `EL_IN`, cửa vẫn được giữ, để robot **quay mặt ra cửa thang**. Mặt ra cửa thì laser nhìn thấy sảnh qua cửa mở, robot cách xa vách cabin hơn → định vị trong thang dễ thành công, ít báo "vị trí không an toàn" (mã 108). `""` = không xoay.
    - `x, y, yaw`: vị trí robot trong cabin **lúc định vị trên bản đồ này**, hướng phải đúng hướng thật (đã xoay → mặt ra cửa). Lấy bằng điểm cuối plan `Xoay` của chính bản đồ đó. Sai hướng 180° là định vị thất bại.
    - Kịch bản ghép khối: thêm khối "Chạy plan `Xoay`" ngay sau khối "Chạy plan `EL_IN`" (cùng bản đồ) để khối "Định vị tại cabin" khớp hướng. Firmware tự tra `mapId`/`planId` khi khởi động (lệnh `floors`) và trước mỗi chuyến. Vẽ lại bản đồ hay plan mà giữ nguyên tên thì không phải sửa gì. Nếu tên sai, log sẽ in danh sách tên robot đang có.
@@ -161,6 +161,32 @@ Tạo lộ trình bằng cách ghép khối, **không cần sửa code hay nạp
 
 Serial: `kichban` (danh sách), `kichban <tên>`, `tungkhoi <tên>`, `tiep`.
 
+### Hai chiều qua tầng 13 (mỗi bản đồ chỉ có 1 điểm mốc)
+
+Tầng 13 dùng hai bản đồ: `12A_CHARGE` (có trạm sạc) chỉ để **vào** thang, `12A` chỉ để **ra** thang. Trong `FLOORS[]` ô `""` nghĩa là bản đồ đó không dùng cho bước này; `floors` bỏ qua, `trip` / `route` báo rõ nếu chọn sai chiều.
+
+**Đi xuống 13 → 1** (kịch bản ghép khối):
+
+1. Chạy plan `PLAN_WAIT` trên `12A_CHARGE`
+2. Gọi thang tới tầng 13
+3. Chạy plan `EL_IN` trên `12A_CHARGE`
+4. Chạy plan `Xoay` trên `12A_CHARGE` (mặt ra cửa)
+5. Nhả thang → Gọi thang tới tầng 1
+6. Đổi bản đồ `Sanh_A10` → Định vị tại cabin → Chờ 5 giây
+7. Chạy plan `EL_OUT` trên `Sanh_A10` → Nhả thang
+
+**Đi lên 1 → 13**:
+
+1. (Robot đứng trước cửa thang tầng 1) Gọi thang tới tầng 1
+2. Chạy plan `EL_IN` trên `Sanh_A10` → Chạy plan `Xoay` trên `Sanh_A10`
+3. Nhả thang → Gọi thang tới tầng 13
+4. Đổi bản đồ `12A` → Định vị tại cabin → Chờ 5 giây
+5. Chạy plan `EL_OUT` trên `12A` → Nhả thang
+6. Chạy plan `GO_HOME` trên `12A` (tới gần trạm sạc)
+7. Đổi bản đồ `12A_CHARGE` (robot tự định vị theo trạm sạc; nếu không được thì thêm khối "Định vị x y hướng" tại chỗ `GO_HOME` dừng)
+
+`route A10_12A` làm được bước 1–6; bước 7 cần kịch bản ghép khối.
+
 ### Lộ trình đầy đủ (`route`)
 
 Một lệnh chạy cả quy trình: **plan tới cửa thang → đi thang (như `trip`) → plan ở tầng đích**. Khai báo trong bảng `ROUTES[]` của `config.h`:
@@ -168,8 +194,8 @@ Một lệnh chạy cả quy trình: **plan tới cửa thang → đi thang (nh�
 ```cpp
 inline constexpr RouteCfg ROUTES[] = {
     // tên        src  plan_before   dst  plan_after
-    {"12A_A10",   0,   "EL_WAIT",    1,   ""},
-    {"A10_12A",   1,   "EL_WAIT",    0,   ""},
+    {"12A_A10",   0,   "PLAN_WAIT",  1,   ""},
+    {"A10_12A",   1,   "",           2,   "GO_HOME"},
 };
 ```
 
