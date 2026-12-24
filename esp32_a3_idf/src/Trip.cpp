@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "Floors.h"
+#include "Mode.h"
 #include "Lift.h"
 #include "Log.h"
 #include "Net.h"
@@ -797,6 +798,8 @@ namespace
             return fail("LoRa chưa sẵn sàng");
         if (!need_robot)
             return true;
+        if (Mode::liftOnly())
+            return fail("kịch bản có khối robot mà đang ở chế độ CHỈ THANG (tắt ở mục Cấu hình)");
         if (!Net::isUp())
             return fail("chưa có mạng tới robot (%s)", Net::linkName());
         if (!robot.loggedIn() && !robot.login())
@@ -1051,6 +1054,8 @@ namespace Trip
 
     bool start(int src, int dst)
     {
+        if (Mode::blockRobot())
+            return false;
         if (g_active)
         {
             logf("Đang chạy chuyến khác (%s) – gõ 'stop' trước", g_step);
@@ -1082,6 +1087,9 @@ namespace Trip
 
     static bool enqueue(const Request &r)
     {
+        bool robot_job = r.type == JOB_SWITCH_MAP || r.type == JOB_RUN_PLAN || r.type == JOB_LOCATE || r.type == JOB_ROUTE;
+        if (robot_job && Mode::blockRobot()) // việc thang và kịch bản chỉ có khối thang vẫn chạy
+            return false;
         if (g_active)
         {
             logf("Đang bận (%s) – chờ xong hoặc gõ 'stop'", g_step);

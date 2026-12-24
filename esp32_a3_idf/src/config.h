@@ -23,6 +23,10 @@
 // trong secrets.h). Laptop bắt WiFi robot là mở được cả web của hãng lẫn web ESP32 (IP xem trong log Serial
 // "Web điều khiển trên WiFi robot: http://…" hoặc ở sidebar web). Robot vẫn được điều khiển qua Ethernet.
 // WiFi robot phải là 2.4 GHz (ESP32 không bắt được 5 GHz).
+// Chế độ Chỉ thang mặc định (đổi được trên web, mục Cấu hình): 1 = robot do ESP32 neofleet điều khiển,
+// ESP32 này chỉ điều khiển thang và KHÔNG đăng nhập robot (tránh đá phiên).
+#define LIFT_ONLY_DEFAULT 0
+
 #define WEB_STA_ENABLE 1
 // "" = robot tự cấp IP (có thể đổi sau mỗi lần khởi động). Muốn địa chỉ cố định thì điền IP cùng dải WiFi robot,
 // ngoài dải robot tự cấp, vd "10.42.0.5" (WEB_STA_GW = IP robot trên WiFi đó, vd "10.42.0.1").

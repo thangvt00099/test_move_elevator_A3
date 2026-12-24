@@ -7,6 +7,7 @@
 
 #include "config.h"
 #include "Log.h"
+#include "Mode.h"
 #include "esp_http_client.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -154,6 +155,17 @@ void RobotApi::markQuickTask()
 
 int RobotApi::perform(int method, const char *path, const char *body, bool retry_all, bool once)
 {
+    if (Mode::liftOnly())
+    { // robot do neofleet điều khiển: không gửi gì cho robot, kể cả đăng nhập
+        static int64_t last = -100000;
+        if (!once && nowMs() - last > 10000)
+        {
+            last = nowMs();
+            logf("  Chế độ CHỈ THANG: bỏ qua %s %s (ESP32 không gọi robot)", methodName(method), path);
+        }
+        token_[0] = 0;
+        return API_NET_ERR;
+    }
     const int budget_s = quickTask() ? QUICK_RETRY_SECONDS : NET_RETRY_SECONDS;
     char url[192];
     std::snprintf(url, sizeof(url), "http://%s:%d%s", ROBOT_HOST, ROBOT_PORT, path);

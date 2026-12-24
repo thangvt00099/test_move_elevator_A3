@@ -10,6 +10,7 @@
 #include "config.h"
 #include "Console.h"
 #include "Floors.h"
+#include "Mode.h"
 #include "Lift.h"
 #include "Log.h"
 #include "Net.h"
@@ -28,6 +29,7 @@ extern "C" void app_main()
         nvs_flash_init();
     }
     Floors::begin();
+    Mode::begin();
 
     if (!Lift::begin())
         logf("⚠ LoRa không khởi động được – lệnh thang sẽ báo lỗi");
@@ -38,6 +40,11 @@ extern "C" void app_main()
     if (WEB_AP_ENABLE || WEB_STA_ENABLE)
         Web::begin();
 
+    if (Mode::liftOnly())
+    {
+        logf("Sẵn sàng (chế độ CHỈ THANG). Gõ 'status' hoặc 'help'.");
+        return;
+    }
     logf("Chờ mạng %s tới robot %s…", Net::linkName(), ROBOT_HOST);
     while (!Net::waitUp(20000))
         logf("  Chưa có mạng – vẫn chờ (kiểm tra cáp / WiFi)");

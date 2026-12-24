@@ -246,6 +246,25 @@ Chỉ gửi LoRa, **không gửi gì cho robot**. Đây là bước 1 và bướ
 - Tên bản đồ hay plan có dấu cách thì gõ nguyên văn, không cần ngoặc.
 - `switch`, `locate`, `run` chạy nền. Đang chạy thì gõ `stop` để dừng (robot sẽ `quit`).
 
+## Dùng cùng ESP32 neofleet (gateway MQTT)
+
+Khi robot do **ESP32 neofleet** điều khiển (nhận order từ server qua MQTT), ESP32 này chỉ làm phần thang:
+
+```text
+Server neofleet ──MQTT──► ESP32 neofleet ──HTTP──► Robot A3
+                               └──────HTTP──────► ESP32 thang (board này) ──LoRa──► thang máy
+```
+
+1. Bật chế độ **Chỉ thang**: web → ⚙ Cấu hình → *Ai điều khiển robot* → *Chỉ thang*, hoặc lệnh Serial `chithang on`.
+   Lưu trong bộ nhớ ESP32. Ở chế độ này ESP32 **không gọi API robot nào, kể cả đăng nhập**, nên không đá phiên của neofleet.
+   Lệnh robot (chuyến, lộ trình, plan, đổi bản đồ, định vị, kịch bản có khối robot) bị từ chối; lệnh thang chạy bình thường.
+2. Cho board bắt WiFi robot (`WEB_STA_ENABLE 1`) và đặt **IP cố định** (`WEB_STA_IP`, `WEB_STA_GW` trong `config.h`) để IP không đổi.
+3. Trên ESP32 neofleet: `set lift_host <IP board này>` rồi `reboot`.
+
+Neofleet dùng đúng API thang hiện có: `GET /api/state` (đọc `lift.floor`, `lift.door == "MỞ"`, `hold`, `active`, `jobSeq`, `lastOk`),
+`POST /api/cmd` với `goithang <tầng>`, `nhathang`, `stop`, và `GET /api/log?since=0` để lấy dòng `✘ DỪNG ở bước …` cuối cùng khi lỗi
+(`since=0` trả các dòng log **mới nhất**). Không bấm nút thang trên web này trong lúc neofleet đang chạy order.
+
 ## Một tài khoản robot – ESP32 và web dùng chung
 
 Robot chỉ có tài khoản `admin` và chỉ giữ **một phiên**. Bên nào đăng nhập sau thì bên kia bị đăng xuất; API của bên bị đá trả mã **505**.

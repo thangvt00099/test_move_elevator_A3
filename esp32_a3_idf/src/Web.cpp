@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "Floors.h"
+#include "Mode.h"
 #include "Console.h"
 #include "Lift.h"
 #include "Log.h"
@@ -78,7 +79,7 @@ namespace
         o.str(Net::ip());
         o.add(",\"webIp\":");
         o.str(Net::webIp());
-        o.add(",\"login\":%s", robot.loggedIn() ? "true" : "false");
+        o.add(",\"login\":%s,\"liftOnly\":%s", robot.loggedIn() ? "true" : "false", Mode::liftOnly() ? "true" : "false");
         o.add(",\"lift\":{\"radio\":%s,\"valid\":%s,\"alive\":%s,\"floor\":%d,\"rssi\":%d,\"motion\":",
               Lift::radioOk() ? "true" : "false", s.valid ? "true" : "false", Lift::alive() ? "true" : "false",
               s.floor, s.rssi);
@@ -153,10 +154,26 @@ namespace
             httpd_query_key_value(qs, "since", val, sizeof(val)) == ESP_OK)
             since = std::strtoul(val, nullptr, 10);
         uint32_t next = LogBuf::next(), oldest = LogBuf::oldest();
+        bool fresh = since == 0 || since > next; // lần đọc đầu / ESP32 vừa khởi động lại
         if (since > next)
-            since = 0; // ESP32 vừa khởi động lại
+            since = 0;
         if (since < oldest)
             since = oldest;
+        if (fresh)
+        { // trả các dòng MỚI NHẤT vừa bộ đệm (neofleet tìm dòng "DỪNG ở bước" cuối cùng trong since=0)
+            char tmp[200];
+            int total = 0;
+            uint32_t s = next;
+            while (s > since)
+            {
+                int k = LogBuf::read(s - 1, tmp, sizeof(tmp)) ? int(std::strlen(tmp)) + 8 : 0;
+                if (total + k > 9000)
+                    break;
+                total += k;
+                s--;
+            }
+            since = s;
+        }
         Out o{buf, sizeof(buf)};
         o.add("{\"lines\":[");
         char line[200];
@@ -288,6 +305,8 @@ namespace
         bool first = d["first"] | false;
         if (!map[0] || !plan[0])
             return sendErr(req, "Chưa điền tên bản đồ và plan");
+        if (Mode::liftOnly())
+            return sendErr(req, "Đang ở chế độ Chỉ thang – ESP32 không gọi robot");
         if (!Net::isUp())
             return sendErr(req, "Chưa có mạng tới robot");
         if (Trip::active())
@@ -324,11 +343,28 @@ namespace
         return sendJson(req, out, n);
     }
 
+    // {"liftOnly":true} – bật / tắt chế độ Chỉ thang (Mode.h)
+    esp_err_t onMode(httpd_req_t *req)
+    {
+        char body[64];
+        int len = readBody(req, body, sizeof(body));
+        JsonDocument d;
+        if (len < 0 || deserializeJson(d, body, len) || !d["liftOnly"].is<bool>())
+            return sendErr(req, "Cần {\"liftOnly\":true|false}");
+        if (Trip::active())
+            return sendErr(req, "Đang chạy việc – đổi chế độ sau khi xong hoặc bấm DỪNG");
+        if (!Mode::setLiftOnly(d["liftOnly"].as<bool>()))
+            return sendErr(req, "Không lưu được vào bộ nhớ ESP32");
+        return httpd_resp_sendstr(req, "ok");
+    }
+
     // Tên bản đồ + plan trên robot (cho ô gợi ý ở trang ghép khối)
     esp_err_t onRobotNames(httpd_req_t *req)
     {
         static char buf[4096];
         Out o{buf, sizeof(buf)};
+        if (Mode::liftOnly())
+            return sendErr(req, "Đang ở chế độ Chỉ thang – ESP32 không gọi robot (neofleet điều khiển robot)");
         if (!Net::isUp())
             return sendErr(req, "Chưa có mạng tới robot");
         if (Trip::active())
@@ -430,6 +466,7 @@ namespace Web
             {"/api/floors", HTTP_POST, onFloorsSave, nullptr},
             {"/api/floors/reset", HTTP_POST, onFloorsReset, nullptr},
             {"/api/robot/planpoint", HTTP_POST, onPlanPoint, nullptr},
+            {"/api/mode", HTTP_POST, onMode, nullptr},
         };
         for (const auto &u : uris)
             httpd_register_uri_handler(h, &u);

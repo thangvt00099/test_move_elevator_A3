@@ -158,6 +158,12 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 .cfgt th.grp{color:var(--map)}.cfgt td.acts{white-space:nowrap;text-align:right}
 .cfgt tr.sep td{height:0}.cfgt .no{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--bg2);color:var(--mut);font-size:12px;font-weight:700}
 .cfgbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}.cfgbar .chip{max-width:100%}.cfgbar .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mode{display:flex;gap:12px;align-items:flex-start;text-align:left;border:1.5px solid var(--line2);background:var(--card);border-radius:14px;padding:14px;cursor:pointer;color:var(--ink);font:inherit;transition:border-color .15s,background .15s}
+.mode:hover{border-color:var(--mut)}.mode b{display:block;font-weight:700;margin-bottom:3px}.mode span{color:var(--mut);font-size:12.5px;line-height:1.45}
+.mode .bx{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--bg2);color:var(--mut)}
+.mode.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--card));box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 12%,transparent)}.mode.on .bx{background:var(--accS);color:var(--acc)}
+.note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--warnS);color:var(--warnT);font-size:13px;margin-bottom:18px}.note .i{flex:none;margin-top:1px}
 .steps{margin:0;padding-left:20px;color:var(--ink2);font-size:13.5px;line-height:1.7}.steps b{color:var(--ink)}
 /* ---------- khối ---------- */
 .tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tb .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
@@ -277,6 +283,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
   <div><span>Robot</span><span id="sNet">–</span></div>
   <div><span>Thang</span><span id="sLift">–</span></div>
   <div><span>WiFi robot</span><span id="sWeb">–</span></div>
+  <div><span>Chế độ</span><span id="sMode">–</span></div>
   <button class="theme" onclick="theme()"><svg class="i s thIc"><use href="#i-moon"/></svg><span class="thTx">Giao diện tối</span></button>
  </div>
 </aside>
@@ -364,6 +371,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 
  <!-- ===== Robot ===== -->
  <section class="page" id="p-robot">
+  <div class="note" id="rLiftOnly" style="display:none"><svg class="i s"><use href="#i-warn"/></svg><div>Đang ở chế độ <b>Chỉ thang</b>: robot do neofleet điều khiển, các nút robot ở đây sẽ bị từ chối. Đổi ở mục <a href="#cfg">Cấu hình</a>.</div></div>
   <div class="grid g32">
    <div class="card"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-map"/></svg></span><h3>Bản đồ &amp; plan</h3>
     <span class="r"><button class="btn sm" onclick="loadNames()"><svg class="i s"><use href="#i-ref"/></svg>Tải từ robot</button></span></div>
@@ -395,7 +403,12 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
     <button class="btn" onclick="cfgReset()"><svg class="i s"><use href="#i-down"/></svg>Về mặc định</button>
     <button class="btn" onclick="loadCfg(true)"><svg class="i s"><use href="#i-x"/></svg>Bỏ thay đổi</button>
     <button id="cfgSave" class="btn" onclick="saveCfg()"><svg class="i s"><use href="#i-save"/></svg>Lưu</button></span></div>
-  <div class="card"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-map"/></svg></span><h3>Bản đồ &amp; vị trí cabin</h3>
+  <div class="card"><div class="ch"><span class="bx ctl"><svg class="i s"><use href="#i-plug"/></svg></span><h3>Ai điều khiển robot</h3></div>
+   <div class="modes"><button class="mode" id="mFull" onclick="setMode(false)"><span class="bx"><svg class="i s"><use href="#i-bot"/></svg></span><div><b>ESP32 này: robot + thang</b>
+     <span>ESP32 đăng nhập robot, tự chạy chuyến, lộ trình, kịch bản. Dùng khi không có neofleet.</span></div></button>
+    <button class="mode" id="mLift" onclick="setMode(true)"><span class="bx"><svg class="i s"><use href="#i-lift"/></svg></span><div><b>Chỉ thang (robot do neofleet)</b>
+     <span>ESP32 không gọi robot, không đăng nhập → không đá phiên của neofleet. Neofleet gọi thang qua <code>/api/cmd</code>.</span></div></button></div></div>
+  <div class="card mt"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-map"/></svg></span><h3>Bản đồ &amp; vị trí cabin</h3>
    <span class="r"><button class="btn sm" onclick="addF()"><svg class="i s"><use href="#i-plus"/></svg>Thêm bản đồ</button></span></div>
    <div class="tscroll"><table class="cfgt"><thead><tr><th></th><th>Tên bản đồ trên robot</th><th>Tầng thang</th><th>Plan vào cabin</th><th>Plan ra</th><th>Plan xoay</th>
     <th class="grp">x</th><th class="grp">y</th><th class="grp">Hướng °</th><th></th></tr></thead><tbody id="cfgF"></tbody></table></div>
@@ -458,9 +471,9 @@ function drawLogs(){const f=val('lgFilter').toLowerCase();fill('lgBox',f?logs.fi
 // ---------- trạng thái ----------
 function rssiBars(r){const n=r>-75?4:r>-90?3:r>-105?2:r>-118?1:0;return`<span class="rssi">${[5,8,11,14].map((h,i)=>`<i style="height:${h}px" class="${i<n?'on':''}"></i>`).join('')}</span>`}
 function paint(){if(!st)return;const L=st.lift,ss=st.script;
- const net=st.net?(st.login?['ok','Đã kết nối']:['warn','Chưa đăng nhập']):['bad','Mất kết nối'];
+ const net=st.liftOnly?['','Neofleet điều khiển']:st.net?(st.login?['ok','Đã kết nối']:['warn','Chưa đăng nhập']):['bad','Mất kết nối'];
  q('sNet').innerHTML=`<i class="dot ${net[0]}"></i>${net[1]}`;
- q('hNet').innerHTML=`<i class="dot ${net[0]}"></i>${st.net?net[1]:'Không có mạng'}`;q('hNetS').textContent=st.net?`${st.link} · ESP32 ${st.ip}`:'Kiểm tra cáp Ethernet';
+ q('hNet').innerHTML=`<i class="dot ${net[0]}"></i>${st.net||st.liftOnly?net[1]:'Không có mạng'}`;q('hNetS').textContent=st.net?`${st.link} · ESP32 ${st.ip}`:'Kiểm tra cáp Ethernet';
  const liftOk=L.radio&&L.valid&&L.alive;
  q('sLift').innerHTML=!L.radio?'<i class="dot bad"></i>LoRa lỗi':!L.valid?'<i class="dot warn"></i>Chưa nghe':`<i class="dot ${L.alive?'ok':'bad'}"></i>Tầng ${L.floor}`;
  q('hLift').textContent=!L.radio?'LoRa lỗi':!L.valid?'Chưa nghe thấy':`Tầng ${L.floor}`;
@@ -501,6 +514,8 @@ async function poll(){try{st=await (await fetch('/api/state')).json();
   if(prevCmd&&!st.cmd)toast('Xong: '+prevCmd);
   prevLift=st.liftCmd;prevCmd=st.cmd;
   q('sConn').innerHTML='<i class="dot ok"></i>Đã kết nối';
+  q('sMode').textContent=st.liftOnly?'Chỉ thang':'Robot + thang';q('mFull').classList.toggle('on',!st.liftOnly);q('mLift').classList.toggle('on',!!st.liftOnly);
+  q('rLiftOnly').style.display=st.liftOnly?'':'none';
   q('sWeb').innerHTML=st.webIp?`<i class="dot ok"></i>${esc(st.webIp)}`:'<i class="dot"></i>chưa nối'}
  catch(e){q('sConn').innerHTML='<i class="dot bad"></i>Mất kết nối'}}
 // ---------- cấu hình bản đồ / lộ trình ----------
@@ -561,6 +576,9 @@ async function pickPose(i){const f=cfg.floors[i];if(!f.name)return toast('Điề
  try{const p=JSON.parse(await post('/api/robot/planpoint',{map:f.name,...src}));f.x=p.x;f.y=p.y;f.yaw=p.yaw;cfgSetDirty(true);drawCfg();
   toast(`${f.name}: lấy ${src.first?'điểm đầu':'điểm cuối'} plan ${src.plan} → x ${p.x}, y ${p.y}, ${p.yaw}° – bấm Lưu`,'ok')}
  catch(e){toast('Không lấy được toạ độ: '+e.message,'bad')}finally{b&&b.classList.remove('wait')}}
+async function setMode(on){if(st&&!!st.liftOnly==on)return;
+ if(!ask(on?'Chuyển sang CHỈ THANG? ESP32 sẽ thôi điều khiển robot, để neofleet điều khiển.':'Chuyển sang ESP32 điều khiển cả robot? ESP32 sẽ đăng nhập robot khi cần → đá phiên của neofleet / web Allytool.'))return;
+ try{await post('/api/mode',{liftOnly:on});toast(on?'Đã chuyển sang Chỉ thang':'ESP32 điều khiển cả robot + thang','ok');poll()}catch(e){toast(e.message,'bad')}}
 window.addEventListener('beforeunload',e=>{if(cfgDirty){e.preventDefault();e.returnValue=''}});
 // ---------- robot: bản đồ & plan ----------
 async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps').innerHTML='<div class="empty">Đang tải…</div>';

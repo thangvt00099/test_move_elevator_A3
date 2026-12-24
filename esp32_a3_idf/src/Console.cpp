@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "Mode.h"
 #include "Lift.h"
 #include "Log.h"
 #include "Net.h"
@@ -42,6 +43,7 @@ namespace
         std::printf(
             "\n---------------- Lệnh ----------------\n"
             " status              trạng thái mạng, robot, thang, chuyến\n"
+            " chithang [on|off]   chế độ Chỉ thang: robot do neofleet điều khiển, ESP32 không gọi robot\n"
             " floors              kiểm tra bản đồ/plan trong Cấu hình có trên robot (chỉ số dùng cho 'trip')\n"
             " kichban             danh sách kịch bản ghép khối (tạo trên web /blocks)\n"
             " kichban <tên>       chạy kịch bản   |  tungkhoi <tên>  chạy từng khối  |  tiep  khối tiếp theo\n"
@@ -245,6 +247,15 @@ namespace
                 logf("Cú pháp: locate   hoặc   locate <x> <y> <hướng°>");
             else
                 Trip::locate(false, std::strtof(a1, nullptr), std::strtof(a2, nullptr), std::strtof(a3, nullptr));
+        }
+        else if (!std::strcmp(cmd, "chithang"))
+        {
+            if (!a1)
+                logf("Chế độ Chỉ thang: %s", Mode::liftOnly() ? "BẬT" : "TẮT");
+            else if (Trip::active())
+                logf("Đang chạy việc – đổi chế độ sau khi xong");
+            else if (!Mode::setLiftOnly(std::strcmp(a1, "off") != 0))
+                logf("Không lưu được chế độ vào NVS");
         }
         else if (!std::strcmp(cmd, "login"))
             robot.login();
