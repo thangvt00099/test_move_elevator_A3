@@ -167,24 +167,82 @@ namespace
     }
 
 #if ROBOT_LINK_ETHERNET
-    bool startApOnly()
+    // ---- ESP32 bắt WiFi phát của robot để web điều khiển chung mạng với robot ----
+    char g_web_ip[16] = "";
+    bool g_sta_warned = false;
+
+    void onStaEvent(void *, esp_event_base_t, int32_t id, void *data)
+    {
+        if (id == WIFI_EVENT_STA_START)
+            esp_wifi_connect();
+        else if (id == WIFI_EVENT_STA_CONNECTED)
+            g_sta_warned = false;
+        else if (id == WIFI_EVENT_STA_DISCONNECTED)
+        {
+            auto *e = static_cast<wifi_event_sta_disconnected_t *>(data);
+            if (g_web_ip[0] || !g_sta_warned)
+                logf("WiFi robot '%s': mất / chưa kết nối được (lý do %d) – tự thử lại", WIFI_SSID, e->reason);
+            g_sta_warned = true;
+            g_web_ip[0] = 0;
+            esp_wifi_connect(); // tự nối lại
+        }
+    }
+
+    void onStaGotIp(void *, esp_event_base_t, int32_t, void *data)
+    {
+        auto *e = static_cast<ip_event_got_ip_t *>(data);
+        std::snprintf(g_web_ip, sizeof(g_web_ip), IPSTR, IP2STR(&e->ip_info.ip));
+        logf("Web điều khiển trên WiFi robot '%s': http://%s", WIFI_SSID, g_web_ip);
+    }
+
+    void configSta()
+    {
+        esp_netif_t *sta = esp_netif_create_default_wifi_sta();
+        if (std::strlen(WEB_STA_IP))
+        {
+            esp_netif_dhcpc_stop(sta);
+            esp_netif_ip_info_t info{};
+            esp_netif_str_to_ip4(WEB_STA_IP, &info.ip);
+            esp_netif_str_to_ip4(WEB_STA_MASK, &info.netmask);
+            if (std::strlen(WEB_STA_GW))
+                esp_netif_str_to_ip4(WEB_STA_GW, &info.gw);
+            esp_netif_set_ip_info(sta, &info);
+        }
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_START, onStaEvent, nullptr);
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, onStaEvent, nullptr);
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, onStaEvent, nullptr);
+        esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, onStaGotIp, nullptr);
+        wifi_config_t wc{};
+        std::strncpy(reinterpret_cast<char *>(wc.sta.ssid), WIFI_SSID, sizeof(wc.sta.ssid));
+        std::strncpy(reinterpret_cast<char *>(wc.sta.password), WIFI_PASS, sizeof(wc.sta.password));
+        esp_wifi_set_config(WIFI_IF_STA, &wc);
+    }
+
+    // WiFi bên cạnh Ethernet: phát A3-ESP32 (WEB_AP_ENABLE) và / hoặc bắt WiFi robot (WEB_STA_ENABLE)
+    bool startWebWifi()
     {
         wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
         if (esp_wifi_init(&init) != ESP_OK)
         {
-            logf("WiFi phát: không khởi tạo được WiFi");
+            logf("WiFi: không khởi tạo được");
             return false;
         }
         esp_wifi_set_storage(WIFI_STORAGE_RAM);
-        esp_wifi_set_mode(WIFI_MODE_AP);
-        configAp();
+        esp_wifi_set_mode(WEB_AP_ENABLE && WEB_STA_ENABLE ? WIFI_MODE_APSTA : WEB_STA_ENABLE ? WIFI_MODE_STA : WIFI_MODE_AP);
+        if (WEB_STA_ENABLE)
+            configSta();
+        if (WEB_AP_ENABLE)
+            configAp();
         esp_wifi_set_ps(WIFI_PS_NONE);
         if (esp_wifi_start() != ESP_OK)
         {
-            logf("WiFi phát: không bật được");
+            logf("WiFi: không bật được");
             return false;
         }
-        logAp();
+        if (WEB_STA_ENABLE)
+            logf("WiFi robot: đang kết nối '%s' để mở web điều khiển trong mạng robot", WIFI_SSID);
+        if (WEB_AP_ENABLE)
+            logAp();
         return true;
     }
 #else
@@ -237,8 +295,8 @@ namespace Net
         esp_event_loop_create_default();
 #if ROBOT_LINK_ETHERNET
         bool ok = startEthernet();
-        if (WEB_AP_ENABLE)
-            startApOnly(); // web vẫn chạy được dù Ethernet lỗi – để xem log
+        if (WEB_AP_ENABLE || WEB_STA_ENABLE)
+            startWebWifi(); // web vẫn chạy được dù Ethernet lỗi – để xem log
         return ok;
 #else
         return startWifi();
@@ -253,4 +311,9 @@ namespace Net
     bool isUp() { return xEventGroupGetBits(g_events) & BIT_GOT_IP; }
     const char *ip() { return g_ip; }
     const char *linkName() { return ROBOT_LINK_ETHERNET ? "Ethernet" : "WiFi"; }
+#if ROBOT_LINK_ETHERNET
+    const char *webIp() { return g_web_ip; }
+#else
+    const char *webIp() { return g_ip; } // ESP32 đã ở trong mạng WiFi robot
+#endif
 } // namespace Net

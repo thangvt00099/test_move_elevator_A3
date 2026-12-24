@@ -74,6 +74,8 @@ namespace
         o.str(Net::linkName());
         o.add(",\"ip\":");
         o.str(Net::ip());
+        o.add(",\"webIp\":");
+        o.str(Net::webIp());
         o.add(",\"login\":%s", robot.loggedIn() ? "true" : "false");
         o.add(",\"lift\":{\"radio\":%s,\"valid\":%s,\"alive\":%s,\"floor\":%d,\"rssi\":%d,\"motion\":",
               Lift::radioOk() ? "true" : "false", s.valid ? "true" : "false", Lift::alive() ? "true" : "false",
@@ -248,6 +250,9 @@ namespace
         Out o{buf, sizeof(buf)};
         if (!Net::isUp())
             return sendErr(req, "Chưa có mạng tới robot");
+        if (Trip::active())
+            return sendErr(req, "Đang chạy chuyến / lộ trình – tải tên sau khi xong");
+        RobotApi::markQuickTask(); // robot không trả lời → báo lỗi sau vài giây, không treo web
         char cur[40] = "", cur_name[64] = "";
         robot.currentMap(cur, sizeof(cur), cur_name, sizeof(cur_name));
         JsonDocument f = RobotApi::baseFilter();

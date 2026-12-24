@@ -16,7 +16,19 @@
 #ifndef WEB_AP_PASS
 #define WEB_AP_PASS "a3robot2026" // ít nhất 8 ký tự; muốn đổi thì #define WEB_AP_PASS trong secrets.h
 #endif
-#define WEB_AP_CHANNEL 6 // khi ROBOT_LINK_ETHERNET = 0, kênh tự theo WiFi robot
+#define WEB_AP_CHANNEL 6 // khi ESP32 cũng bắt WiFi robot (WEB_STA_ENABLE), kênh tự theo WiFi robot
+
+// ---------------- ESP32 bắt WiFi phát của robot (web điều khiển chung mạng với robot) ----------------
+// 1 = khi điều khiển robot qua Ethernet, ESP32 vẫn kết nối thêm WiFi phát của robot (WIFI_SSID / WIFI_PASS
+// trong secrets.h). Laptop bắt WiFi robot là mở được cả web của hãng lẫn web ESP32 (IP xem trong log Serial
+// "Web điều khiển trên WiFi robot: http://…" hoặc ở sidebar web). Robot vẫn được điều khiển qua Ethernet.
+// WiFi robot phải là 2.4 GHz (ESP32 không bắt được 5 GHz).
+#define WEB_STA_ENABLE 1
+// "" = robot tự cấp IP (có thể đổi sau mỗi lần khởi động). Muốn địa chỉ cố định thì điền IP cùng dải WiFi robot,
+// ngoài dải robot tự cấp, vd "10.42.0.5" (WEB_STA_GW = IP robot trên WiFi đó, vd "10.42.0.1").
+#define WEB_STA_IP ""
+#define WEB_STA_MASK "255.255.255.0"
+#define WEB_STA_GW ""
 
 // ---------------- Đường mạng tới robot ----------------
 // 1 = Ethernet (cổng RJ45 trên module, dùng khi lắp trên robot)
@@ -51,7 +63,8 @@
 
 #define ROBOT_POLL_MS 300       // chu kỳ đọc log robot khi đang chạy chuyến
 #define ROBOT_HTTP_TIMEOUT 8000 // ms cho mỗi request
-#define NET_RETRY_SECONDS 60    // lỗi mạng → thử lại tối đa N giây
+#define NET_RETRY_SECONDS 60    // lỗi mạng → thử lại tối đa N giây (khi đang chạy chuyến / lộ trình)
+#define QUICK_RETRY_SECONDS 6   // lệnh lẻ từ web / Serial: robot không trả lời thì bỏ sớm, không làm dồn lệnh
 #define TOKEN_REFRESH_MIN 20    // chủ động đăng nhập lại sau N phút (0 = tắt)
 #define TASK_MODE 1             // 1 = Walk (chỉ di chuyển)
 #define CLEAN_INTENSITY 1

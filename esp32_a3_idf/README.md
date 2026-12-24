@@ -115,6 +115,11 @@ Khi module nằm kín trong robot, không cắm USB được, thì điều khi�
 1. Laptop hoặc điện thoại bắt WiFi **`A3-ESP32`**, mật khẩu `a3robot2026` (đổi: `#define WEB_AP_PASS "..."` trong `secrets.h`).
 2. Mở **http://192.168.4.1**.
 
+Cách khác, không cần đổi WiFi: ESP32 cũng bắt **WiFi phát của robot** (`WIFI_SSID` trong `secrets.h`, bật bằng `WEB_STA_ENABLE 1` trong `config.h`).
+Laptop bắt WiFi robot rồi mở `http://<IP ESP32 trên WiFi robot>`. IP in ở log Serial (`Web điều khiển trên WiFi robot: http://…`)
+và ở sidebar web (dòng *WiFi robot*). Muốn IP cố định thì điền `WEB_STA_IP` / `WEB_STA_GW` trong `config.h`.
+Robot vẫn được điều khiển qua Ethernet; WiFi robot phải là 2.4 GHz.
+
 Giao diện một trang: sidebar bên trái trên máy tính, thanh tab dưới đáy trên điện thoại. Có chế độ sáng / tối.
 
 | Mục | Có gì |

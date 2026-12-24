@@ -957,6 +957,7 @@ namespace
             Lift::holdDoor(false);
             return;
         }
+        RobotApi::cancel(false); // DỪNG đã huỷ lần thử lại đang kẹt; lệnh quit này vẫn phải tới robot
         int code = robot.quitNoReturn();
         logf("  quit(autoReturn=false) → code %d", code);
         if (g_door_zone)
@@ -979,6 +980,7 @@ namespace
             if (xQueueReceive(g_q, &req, pdMS_TO_TICKS(1000)) == pdTRUE)
             {
                 g_stop = false;
+                RobotApi::cancel(false);
                 g_err[0] = 0;
                 g_door_zone = false;
                 g_jobseq = g_jobseq + 1;

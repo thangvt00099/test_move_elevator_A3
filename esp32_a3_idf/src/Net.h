@@ -7,4 +7,5 @@ namespace Net
     bool isUp();
     const char *ip();       // IP của ESP32 ("" khi chưa có)
     const char *linkName(); // "Ethernet" / "WiFi"
+    const char *webIp();    // IP của ESP32 trên WiFi robot (web điều khiển), "" khi chưa có / không bật
 }

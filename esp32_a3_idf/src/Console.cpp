@@ -271,10 +271,13 @@ namespace
         int k = int(intptr_t(arg));
         QueueHandle_t qh = k ? g_lift_cmds : g_cmds;
         char line[CMD_LEN];
+        RobotApi::markQuickTask(); // lệnh lẻ: robot không trả lời thì bỏ sau vài giây
         for (;;)
         {
             if (xQueueReceive(qh, line, portMAX_DELAY) != pdTRUE)
                 continue;
+            if (!k)
+                RobotApi::cancel(false);
             logf("> %s", line);
             portENTER_CRITICAL(&g_run_mux);
             std::memcpy(g_running[k], line, CMD_LEN);
@@ -337,12 +340,33 @@ namespace Console
             return true;
         if (!std::strcmp(buf, "stop"))
         {
-            // dừng ngay, không chờ lệnh khác đang chạy trong hàng đợi
+            // dừng ngay: xoá lệnh đang chờ, huỷ lần thử lại đang chạy, dừng chuyến
             logf("> stop");
-            Trip::stop();
+            int dropped = int(uxQueueMessagesWaiting(g_cmds) + uxQueueMessagesWaiting(g_lift_cmds));
+            xQueueReset(g_cmds);
+            xQueueReset(g_lift_cmds);
+            RobotApi::cancel(true);
+            if (dropped)
+                logf("Đã xoá %d lệnh đang chờ", dropped);
+            if (Trip::active())
+                Trip::stop();
+            else if (!dropped && !g_running[0][0] && !g_running[1][0])
+                logf("Không có việc nào đang chạy");
             return true;
         }
         bool lift = isLiftCmd(buf);
+        {
+            // bấm lại đúng lệnh đang chạy → bỏ qua, không xếp thêm
+            bool same;
+            portENTER_CRITICAL(&g_run_mux);
+            same = !std::strcmp(g_running[lift ? 1 : 0], buf);
+            portEXIT_CRITICAL(&g_run_mux);
+            if (same)
+            {
+                logf("'%s' đang chạy – bỏ qua lần bấm trùng", buf);
+                return false;
+            }
+        }
         if (xQueueSend(lift ? g_lift_cmds : g_cmds, buf, 0) != pdTRUE)
         {
             char cur[CMD_LEN];

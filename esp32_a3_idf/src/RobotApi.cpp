@@ -8,6 +8,8 @@
 #include "config.h"
 #include "Log.h"
 #include "esp_http_client.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 RobotApi robot;
 
@@ -17,6 +19,29 @@ namespace
     constexpr int BUF_SIZE = 32 * 1024; // /map/plans kèm toạ độ các điểm, vài KB mỗi plan
     char g_buf[BUF_SIZE];
     std::recursive_mutex g_lock;
+    volatile bool g_cancel = false;
+    TaskHandle_t g_quick[3] = {};
+
+    bool quickTask()
+    {
+        TaskHandle_t me = xTaskGetCurrentTaskHandle();
+        for (TaskHandle_t t : g_quick)
+            if (t == me)
+                return true;
+        return false;
+    }
+
+    // Chờ ms, thoát sớm khi bị huỷ. Trả true nếu bị huỷ.
+    bool waitOrCancel(int ms)
+    {
+        for (int t = 0; t < ms; t += 100)
+        {
+            if (g_cancel)
+                return true;
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
+        return g_cancel;
+    }
 
     struct HttpCtx
     {
@@ -111,8 +136,25 @@ JsonDocument RobotApi::baseFilter()
 // retry_all = true (GET): thử lại với mọi lỗi mạng.
 // retry_all = false (POST/PUT): chỉ thử lại khi KHÔNG kết nối được – request chắc chắn chưa tới robot,
 // tránh gửi trùng lệnh như planIssued.
+void RobotApi::cancel(bool on) { g_cancel = on; }
+
+void RobotApi::markQuickTask()
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    for (TaskHandle_t &t : g_quick)
+        if (t == me)
+            return;
+    for (TaskHandle_t &t : g_quick)
+        if (!t)
+        {
+            t = me;
+            return;
+        }
+}
+
 int RobotApi::perform(int method, const char *path, const char *body, bool retry_all, bool once)
 {
+    const int budget_s = quickTask() ? QUICK_RETRY_SECONDS : NET_RETRY_SECONDS;
     char url[192];
     std::snprintf(url, sizeof(url), "http://%s:%d%s", ROBOT_HOST, ROBOT_PORT, path);
     int64_t t0 = nowMs();
@@ -163,14 +205,23 @@ int RobotApi::perform(int method, const char *path, const char *body, bool retry
             return API_NET_ERR; // việc nền: lần sau thử lại, không giữ khoá API
         bool not_sent = err == ESP_ERR_HTTP_CONNECT;
         bool retry = retry_all || not_sent;
-        if (!retry || nowMs() - t0 + 2000 > NET_RETRY_SECONDS * 1000LL)
+        if (g_cancel)
+        {
+            logf("  %s %s: đã huỷ (DỪNG)", methodName(method), path);
+            return API_NET_ERR;
+        }
+        if (!retry || nowMs() - t0 + 2000 > budget_s * 1000LL)
         {
             logf("  Lỗi mạng %s %s: %s", methodName(method), path, esp_err_to_name(err));
             return API_NET_ERR;
         }
         logf("  Lỗi mạng %s %s (lần %d): %s → thử lại sau 2s", methodName(method), path, attempt,
              esp_err_to_name(err));
-        sleepMs(2000);
+        if (waitOrCancel(2000))
+        {
+            logf("  %s %s: đã huỷ (DỪNG)", methodName(method), path);
+            return API_NET_ERR;
+        }
     }
 }
 
@@ -184,12 +235,14 @@ bool RobotApi::login()
     serializeJson(b, body, sizeof(body));
 
     token_[0] = 0;
-    for (int attempt = 1; attempt <= 3; attempt++)
+    const int tries = quickTask() ? 1 : 3; // lệnh lẻ: robot không trả lời thì báo luôn
+    for (int attempt = 1; attempt <= tries; attempt++)
     {
         int n = perform(HTTP_METHOD_POST, "/user/login", body, false);
         if (n < 0)
         {
-            sleepMs(2000);
+            if (g_cancel || waitOrCancel(2000))
+                break;
             continue;
         }
         JsonDocument f = baseFilter();
@@ -214,7 +267,7 @@ bool RobotApi::login()
         logf("Đăng nhập robot OK");
         return true;
     }
-    logf("Không đăng nhập được sau 3 lần");
+    logf("Không đăng nhập được robot (%d lần)", tries);
     return false;
 }
 

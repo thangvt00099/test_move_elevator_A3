@@ -31,6 +31,11 @@ public:
     int put(const char *path, const char *body, JsonDocument &out, const JsonDocument *filter = nullptr);
     static JsonDocument baseFilter(); // {code, message, generalMessage}
 
+    // Huỷ các lần thử lại đang chờ (lệnh DỪNG). Lệnh / chuyến mới gọi cancel(false) trước khi chạy.
+    static void cancel(bool on);
+    // Task gọi hàm này (task lệnh lẻ, task web) chỉ thử lại QUICK_RETRY_SECONDS thay vì NET_RETRY_SECONDS.
+    static void markQuickTask();
+
     // ---- API dùng cho chuyến thang máy ----
     bool currentMap(char *map_id, size_t n, char *map_name = nullptr, size_t name_n = 0); // GET /map/robotMap
     // Tra ID theo tên: 1 = thấy, 0 = không có (đã in danh sách có sẵn), <0 = lỗi API

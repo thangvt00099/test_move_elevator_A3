@@ -264,6 +264,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
   <div><span>ESP32</span><span id="sConn"><i class="dot"></i>…</span></div>
   <div><span>Robot</span><span id="sNet">–</span></div>
   <div><span>Thang</span><span id="sLift">–</span></div>
+  <div><span>WiFi robot</span><span id="sWeb">–</span></div>
   <button class="theme" onclick="theme()"><svg class="i s thIc"><use href="#i-moon"/></svg><span class="thTx">Giao diện tối</span></button>
  </div>
 </aside>
@@ -462,7 +463,8 @@ async function poll(){try{st=await (await fetch('/api/state')).json();
   if(prevLift&&!st.liftCmd){const r=[...logs].reverse().find(x=>/Thang: .*→/.test(x));if(r){const m=r.replace(/^\[[^\]]*\]\s*/,'');toast(m,/→ OK/.test(m)?'ok':'bad')}}
   if(prevCmd&&!st.cmd)toast('Xong: '+prevCmd);
   prevLift=st.liftCmd;prevCmd=st.cmd;
-  q('sConn').innerHTML='<i class="dot ok"></i>Đã kết nối'}
+  q('sConn').innerHTML='<i class="dot ok"></i>Đã kết nối';
+  q('sWeb').innerHTML=st.webIp?`<i class="dot ok"></i>${esc(st.webIp)}`:'<i class="dot"></i>chưa nối'}
  catch(e){q('sConn').innerHTML='<i class="dot bad"></i>Mất kết nối'}}
 // ---------- robot: bản đồ & plan ----------
 async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps').innerHTML='<div class="empty">Đang tải…</div>';
