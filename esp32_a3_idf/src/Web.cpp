@@ -1,11 +1,13 @@
 #include "Web.h"
 
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 #include "config.h"
+#include "Floors.h"
 #include "Console.h"
 #include "Lift.h"
 #include "Log.h"
@@ -101,20 +103,20 @@ namespace
               Trip::active() ? "true" : "false");
         o.str(Trip::step());
         o.add(",\"floors\":[");
-        for (int i = 0; i < FLOOR_COUNT; i++)
+        for (int i = 0; i < Floors::count(); i++)
         {
             o.add("%s{\"name\":", i ? "," : "");
-            o.str(FLOORS[i].name);
-            o.add(",\"lift\":%d}", FLOORS[i].lift_floor);
+            o.str(Floors::list[i].name);
+            o.add(",\"lift\":%d}", Floors::list[i].lift_floor);
         }
         o.add("],\"routes\":[");
-        for (int i = 0; i < ROUTE_COUNT; i++)
+        for (int i = 0; i < Floors::routeCount(); i++)
         {
-            const RouteCfg &r = ROUTES[i];
+            const RouteCfg &r = Floors::routes[i];
             char desc[200];
-            bool ok = r.src >= 0 && r.dst >= 0 && r.src < FLOOR_COUNT && r.dst < FLOOR_COUNT;
+            bool ok = r.src >= 0 && r.dst >= 0 && r.src < Floors::count() && r.dst < Floors::count();
             std::snprintf(desc, sizeof(desc), "%s%s%s → %s%s%s", r.plan_before[0] ? r.plan_before : "",
-                          r.plan_before[0] ? " → " : "", ok ? FLOORS[r.src].name : "?", ok ? FLOORS[r.dst].name : "?",
+                          r.plan_before[0] ? " → " : "", ok ? Floors::list[r.src].name : "?", ok ? Floors::list[r.dst].name : "?",
                           r.plan_after[0] ? " → " : "", r.plan_after);
             o.add("%s{\"name\":", i ? "," : "");
             o.str(r.name);
@@ -197,7 +199,7 @@ namespace
         return httpd_resp_sendstr(req, msg);
     }
 
-    char g_big[SCRIPT_STORE_MAX + 64]; // body lớn (httpd chỉ có 1 task → dùng chung)
+    char g_big[(SCRIPT_STORE_MAX > Floors::STORE_MAX ? SCRIPT_STORE_MAX : Floors::STORE_MAX) + 64]; // body lớn (httpd chỉ có 1 task → dùng chung)
 
     esp_err_t onScriptsGet(httpd_req_t *req)
     {
@@ -241,6 +243,85 @@ namespace
     {
         Trip::scriptContinue();
         return httpd_resp_sendstr(req, "ok");
+    }
+
+    // ---------------- Cấu hình bản đồ / lộ trình (Floors.h) ----------------
+    esp_err_t onFloorsGet(httpd_req_t *req)
+    {
+        int len = Floors::toJson(g_big, sizeof(g_big));
+        return sendJson(req, g_big, len);
+    }
+
+    esp_err_t onFloorsSave(httpd_req_t *req)
+    {
+        int len = readBody(req, g_big, sizeof(g_big));
+        if (len < 0)
+            return sendErr(req, "Cấu hình quá lớn");
+        if (Trip::active())
+            return sendErr(req, "Đang chạy chuyến / lộ trình – lưu sau khi xong hoặc bấm DỪNG");
+        char err[160];
+        if (!Floors::save(g_big, len, err, sizeof(err)))
+            return sendErr(req, err);
+        return onFloorsGet(req);
+    }
+
+    esp_err_t onFloorsReset(httpd_req_t *req)
+    {
+        if (Trip::active())
+            return sendErr(req, "Đang chạy chuyến / lộ trình – thử lại sau khi xong");
+        Floors::reset();
+        return onFloorsGet(req);
+    }
+
+    // {"map":"Sanh_A10","plan":"Xoay","first":false} → {"x":..,"y":..,"yaw":..,"points":N}
+    // Toạ độ điểm cuối (hoặc điểm đầu) của 1 plan – để điền vị trí cabin không cần chép tay
+    esp_err_t onPlanPoint(httpd_req_t *req)
+    {
+        char body[256];
+        int len = readBody(req, body, sizeof(body));
+        if (len < 0)
+            return sendErr(req, "Yêu cầu sai");
+        JsonDocument d;
+        if (deserializeJson(d, body, len))
+            return sendErr(req, "JSON sai");
+        const char *map = d["map"] | "", *plan = d["plan"] | "";
+        bool first = d["first"] | false;
+        if (!map[0] || !plan[0])
+            return sendErr(req, "Chưa điền tên bản đồ và plan");
+        if (!Net::isUp())
+            return sendErr(req, "Chưa có mạng tới robot");
+        if (Trip::active())
+            return sendErr(req, "Đang chạy chuyến / lộ trình – thử lại sau khi xong");
+        RobotApi::markQuickTask();
+        char map_id[40], plan_id[40];
+        int r = robot.findMapId(map, map_id, sizeof(map_id));
+        if (r <= 0)
+            return sendErr(req, r == 0 ? "Robot không có bản đồ này" : "Không đọc được danh sách bản đồ");
+        r = robot.findPlanId(map_id, plan, plan_id, sizeof(plan_id));
+        if (r <= 0)
+            return sendErr(req, r == 0 ? "Bản đồ này không có plan đó" : "Không đọc được danh sách plan");
+        char path[96];
+        std::snprintf(path, sizeof(path), "/map/planDetail?planId=%s", plan_id);
+        JsonDocument f = RobotApi::baseFilter();
+        JsonObject pt = f["data"]["points"].add<JsonObject>();
+        pt["position"]["x"] = true;
+        pt["position"]["y"] = true;
+        pt["orientation"] = true;
+        JsonDocument res;
+        if (robot.get(path, res, &f) != 200)
+            return sendErr(req, "Không đọc được chi tiết plan");
+        JsonArrayConst pts = res["data"]["points"].as<JsonArrayConst>();
+        if (pts.size() == 0)
+            return sendErr(req, "Plan không có điểm nào");
+        JsonObjectConst p = pts[first ? 0 : pts.size() - 1];
+        float qx = p["orientation"]["x"] | 0.0f, qy = p["orientation"]["y"] | 0.0f;
+        float qz = p["orientation"]["z"] | 0.0f, qw = p["orientation"]["w"] | 1.0f;
+        float yaw = std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz)) * 180.0f / float(M_PI);
+        char out[128];
+        int n = std::snprintf(out, sizeof(out), "{\"x\":%.3f,\"y\":%.3f,\"yaw\":%.1f,\"points\":%u}",
+                              double(p["position"]["x"] | 0.0f), double(p["position"]["y"] | 0.0f), double(yaw),
+                              unsigned(pts.size()));
+        return sendJson(req, out, n);
     }
 
     // Tên bản đồ + plan trên robot (cho ô gợi ý ở trang ghép khối)
@@ -327,7 +408,7 @@ namespace Web
         httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
         cfg.stack_size = 8192;
         cfg.lru_purge_enable = true;
-        cfg.max_uri_handlers = 16;
+        cfg.max_uri_handlers = 20;
         httpd_handle_t h = nullptr;
         if (httpd_start(&h, &cfg) != ESP_OK)
         {
@@ -345,6 +426,10 @@ namespace Web
             {"/api/script/run", HTTP_POST, onScriptRun, nullptr},
             {"/api/script/cont", HTTP_POST, onScriptCont, nullptr},
             {"/api/robot/names", HTTP_GET, onRobotNames, nullptr},
+            {"/api/floors", HTTP_GET, onFloorsGet, nullptr},
+            {"/api/floors", HTTP_POST, onFloorsSave, nullptr},
+            {"/api/floors/reset", HTTP_POST, onFloorsReset, nullptr},
+            {"/api/robot/planpoint", HTTP_POST, onPlanPoint, nullptr},
         };
         for (const auto &u : uris)
             httpd_register_uri_handler(h, &u);

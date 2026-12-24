@@ -148,6 +148,17 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 .pl button{border:0;background:var(--robot);color:#fff;border-radius:999px;width:24px;height:24px;cursor:pointer;display:grid;place-items:center}.pl button .i{width:11px;height:11px}
 .pl button:hover{filter:brightness(1.1)}
 .fld{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);font-weight:600}
+/* ---------- cấu hình ---------- */
+.tscroll{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.cfgt{width:100%;border-collapse:separate;border-spacing:0 6px;min-width:860px}
+.cfgt th{text-align:left;font-size:11.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;padding:0 6px 2px;white-space:nowrap}
+.cfgt td{padding:0 3px;vertical-align:middle}.cfgt td:first-child{padding-left:0}
+.cfgt .inp{width:100%;min-width:112px;padding:7px 9px;font-size:13.5px}.cfgt .inp.n{width:80px;min-width:80px}.cfgt td.nm .inp{min-width:150px}.cfgt .inp.bad{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 18%,transparent)}
+.cfgt .inp::placeholder{color:var(--mut);opacity:.7}
+.cfgt th.grp{color:var(--map)}.cfgt td.acts{white-space:nowrap;text-align:right}
+.cfgt tr.sep td{height:0}.cfgt .no{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--bg2);color:var(--mut);font-size:12px;font-weight:700}
+.cfgbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}.cfgbar .chip{max-width:100%}.cfgbar .r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.steps{margin:0;padding-left:20px;color:var(--ink2);font-size:13.5px;line-height:1.7}.steps b{color:var(--ink)}
 /* ---------- khối ---------- */
 .tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tb .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
 .tb select{font-weight:650;min-width:180px}
@@ -259,7 +270,8 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
   <a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
  </nav>
  <div class="navh">Hệ thống</div>
- <nav><a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log &amp; lệnh</a></nav>
+ <nav><a href="#cfg" data-p="cfg"><svg class="i"><use href="#i-gear"/></svg>Cấu hình</a>
+  <a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log &amp; lệnh</a></nav>
  <div class="sfoot">
   <div><span>ESP32</span><span id="sConn"><i class="dot"></i>…</span></div>
   <div><span>Robot</span><span id="sNet">–</span></div>
@@ -290,7 +302,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
   <div class="grid g32 mt">
    <div class="card"><div class="ch"><span class="bx"><svg class="i s f"><use href="#i-play"/></svg></span><h3>Chạy nhanh</h3><span class="r"><a class="btn sm ghost" href="#blocks">Sửa lộ trình<svg class="i s"><use href="#i-arr"/></svg></a></span></div>
     <div id="hScripts" class="list"></div>
-    <div class="sec"><svg class="i s"><use href="#i-gear"/></svg>Lộ trình cố định (config.h)<span class="r hint">sửa trong config.h rồi nạp lại</span></div><div id="hRoutes" class="list"></div></div>
+    <div class="sec"><svg class="i s"><use href="#i-gear"/></svg>Lộ trình cố định<span class="r"><a class="btn sm ghost" href="#cfg">Sửa ở Cấu hình</a></span></div><div id="hRoutes" class="list"></div></div>
    <div class="card"><div class="ch"><span class="bx"><svg class="i s"><use href="#i-term"/></svg></span><h3>Log gần đây</h3><span class="r"><a class="btn sm ghost" href="#log">Xem tất cả<svg class="i s"><use href="#i-arr"/></svg></a></span></div>
     <div class="logv" id="hLog" style="height:380px"></div></div>
   </div>
@@ -359,7 +371,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
    <div>
     <div class="card"><div class="ch"><span class="bx robot"><svg class="i s"><use href="#i-bot"/></svg></span><h3>Nhiệm vụ</h3></div>
      <div class="seg"><button class="btn" onclick="cmd('status')"><svg class="i s"><use href="#i-list"/></svg>Trạng thái</button>
-      <button class="btn" onclick="cmd('floors')"><svg class="i s"><use href="#i-gear"/></svg>Kiểm tra config</button>
+      <button class="btn" onclick="cmd('floors')"><svg class="i s"><use href="#i-gear"/></svg>Kiểm tra cấu hình</button>
       <button class="btn" onclick="cmd('quit')"><svg class="i s f"><use href="#i-stop"/></svg>Dừng nhiệm vụ</button>
       <button class="btn" onclick="ask('Robot về sạc?')&&cmd('charge')"><svg class="i s"><use href="#i-bolt"/></svg>Về sạc</button></div></div>
     <div class="card mt"><div class="ch"><span class="bx robot"><svg class="i s f"><use href="#i-play"/></svg></span><h3>Chạy plan theo tên</h3></div>
@@ -367,13 +379,38 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
       <button class="btn go" onclick="val('rPlan')&&ask('Robot chạy plan '+val('rPlan')+'?')&&cmd('run '+val('rPlan'))"><svg class="i s f"><use href="#i-play"/></svg>Chạy</button></div>
      <p class="hint" style="margin-bottom:0">Chạy trên bản đồ hiện tại, xong tự hủy về sạc.</p></div>
     <div class="card mt"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-loc"/></svg></span><h3>Định vị</h3>
-     <span class="r"><button class="btn sm" onclick="cmd('locate')">Tại cabin (config.h)</button></span></div>
+     <span class="r"><button class="btn sm" onclick="cmd('locate')" title="Toạ độ cabin của bản đồ hiện tại, trong mục Cấu hình">Tại cabin</button></span></div>
      <div class="row" style="align-items:flex-end"><label class="fld">x<input id="lx" class="inp" type="number" step="any" style="width:84px"></label>
       <label class="fld">y<input id="ly" class="inp" type="number" step="any" style="width:84px"></label>
       <label class="fld">hướng °<input id="lyaw" class="inp" type="number" step="any" style="width:90px"></label>
       <button class="btn" onclick="val('lx')&&val('ly')&&val('lyaw')&&cmd(`locate ${val('lx')} ${val('ly')} ${val('lyaw')}`)"><svg class="i s"><use href="#i-loc"/></svg>Định vị</button></div></div>
    </div>
   </div>
+ </section>
+
+ <!-- ===== Cấu hình ===== -->
+ <section class="page" id="p-cfg">
+  <div class="cfgbar"><span id="cfgSrc" class="chip plain">…</span>
+   <span class="r"><button class="btn" onclick="loadNames()"><svg class="i s"><use href="#i-ref"/></svg>Tải tên từ robot</button>
+    <button class="btn" onclick="cfgReset()"><svg class="i s"><use href="#i-down"/></svg>Về mặc định</button>
+    <button class="btn" onclick="loadCfg(true)"><svg class="i s"><use href="#i-x"/></svg>Bỏ thay đổi</button>
+    <button id="cfgSave" class="btn" onclick="saveCfg()"><svg class="i s"><use href="#i-save"/></svg>Lưu</button></span></div>
+  <div class="card"><div class="ch"><span class="bx map"><svg class="i s"><use href="#i-map"/></svg></span><h3>Bản đồ &amp; vị trí cabin</h3>
+   <span class="r"><button class="btn sm" onclick="addF()"><svg class="i s"><use href="#i-plus"/></svg>Thêm bản đồ</button></span></div>
+   <div class="tscroll"><table class="cfgt"><thead><tr><th></th><th>Tên bản đồ trên robot</th><th>Tầng thang</th><th>Plan vào cabin</th><th>Plan ra</th><th>Plan xoay</th>
+    <th class="grp">x</th><th class="grp">y</th><th class="grp">Hướng °</th><th></th></tr></thead><tbody id="cfgF"></tbody></table></div>
+   <p class="hint" style="margin-bottom:0">Ô plan để trống = bản đồ đó không dùng cho bước này. x, y, hướng = robot đứng trong cabin, <b>mặt ra cửa</b>, trên chính bản đồ đó.
+    Nút <svg class="i s" style="vertical-align:-3px"><use href="#i-loc"/></svg> lấy toạ độ từ robot: điểm cuối plan xoay, nếu không có thì điểm đầu plan ra.</p></div>
+   <div class="card mt"><div class="ch"><span class="bx"><svg class="i s"><use href="#i-route"/></svg></span><h3>Lộ trình cố định</h3>
+    <span class="r"><button class="btn sm" onclick="addR()"><svg class="i s"><use href="#i-plus"/></svg>Thêm lộ trình</button></span></div>
+    <div class="tscroll"><table class="cfgt" style="min-width:720px"><thead><tr><th></th><th>Tên</th><th>Plan trước</th><th>Từ bản đồ</th><th>Đến bản đồ</th><th>Plan sau</th><th></th></tr></thead><tbody id="cfgR"></tbody></table></div>
+    <p class="hint" style="margin-bottom:0">Plan trước chạy trên bản đồ đi (tới cửa thang), plan sau chạy trên bản đồ đến. Để trống = bỏ qua.</p></div>
+   <div class="card mt"><div class="ch"><span class="bx ctl"><svg class="i s"><use href="#i-chk"/></svg></span><h3>Sau khi quét bản đồ mới</h3></div>
+    <ol class="steps"><li>Tạo lại các plan trên bản đồ mới (vào cabin, xoay, ra…).</li><li>Bấm <b>Tải tên từ robot</b> để có gợi ý tên.</li>
+     <li>Sửa tên bản đồ / plan, bấm <svg class="i s" style="vertical-align:-3px"><use href="#i-loc"/></svg> để lấy toạ độ cabin.</li><li>Bấm <b>Lưu</b> – dùng ngay, không cần nạp lại code.</li>
+     <li>Bấm <b>Kiểm tra trên robot</b> để chắc tên đúng.</li></ol>
+    <div class="row mt"><button class="btn" onclick="cmd('floors')"><svg class="i s"><use href="#i-gear"/></svg>Kiểm tra trên robot</button><a class="btn ghost" href="#log">Xem log<svg class="i s"><use href="#i-arr"/></svg></a></div>
+    <p class="hint" style="margin-bottom:0">Tải tên và lấy toạ độ cần ESP32 đăng nhập robot → web Allytool sẽ bị đăng xuất.</p></div>
  </section>
 
  <!-- ===== Log ===== -->
@@ -388,22 +425,22 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 <nav id="tabs">
  <a href="#home" data-p="home"><svg class="i"><use href="#i-home"/></svg>Tổng quan</a><a href="#blocks" data-p="blocks"><svg class="i"><use href="#i-route"/></svg>Lộ trình</a>
  <a href="#lift" data-p="lift"><svg class="i"><use href="#i-lift"/></svg>Thang</a><a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
- <a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log</a></nav>
+ <a href="#cfg" data-p="cfg"><svg class="i"><use href="#i-gear"/></svg>Cấu hình</a><a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log</a></nav>
 <div id="toasts"></div><datalist id="dl-plans"></datalist><datalist id="dl-maps"></datalist>
 <script>
 const q=id=>document.getElementById(id),val=id=>q(id).value.trim(),ask=m=>confirm(m);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ic=(n,c)=>`<svg class="i s ${c||''}"><use href="#i-${n}"/></svg>`;
 let ackSeq=null,ackPending=false,runOff=0,prevLift='',prevCmd='',st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
-const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',log:'Log & lệnh'};
-const SUBS={home:'Trạng thái và chạy nhanh',blocks:'Ghép khối thành lộ trình, lưu trên ESP32',lift:'Theo dõi và điều khiển thang qua LoRa',robot:'Bản đồ, plan, định vị',log:'Log ESP32 và gõ lệnh như Serial'};
+const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',cfg:'Cấu hình',log:'Log & lệnh'};
+const SUBS={home:'Trạng thái và chạy nhanh',blocks:'Ghép khối thành lộ trình, lưu trên ESP32',lift:'Theo dõi và điều khiển thang qua LoRa',robot:'Bản đồ, plan, định vị',cfg:'Bản đồ, vị trí cabin, lộ trình – lưu trên ESP32, không cần nạp lại code',log:'Log ESP32 và gõ lệnh như Serial'};
 // ---------- điều hướng / giao diện ----------
 function theme(t){t=t||(document.documentElement.dataset.theme=='dark'?'light':'dark');document.documentElement.dataset.theme=t;localStorage.a3theme=t;themeBtn()}
 function themeBtn(){const d=document.documentElement.dataset.theme=='dark';document.querySelectorAll('.thIc use').forEach(u=>u.setAttribute('href',d?'#i-sun':'#i-moon'));
  document.querySelectorAll('.thTx').forEach(e=>e.textContent=d?'Giao diện sáng':'Giao diện tối')}
 function go(){let p=(location.hash||'').slice(1);if(location.pathname=='/blocks'&&!p)p='blocks';if(!TITLES[p])p='home';
  document.querySelectorAll('.page').forEach(e=>e.classList.toggle('on',e.id=='p-'+p));
- document.querySelectorAll('#side nav a,#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];q('subtitle').textContent=SUBS[p];drawLogs()}
+ document.querySelectorAll('#side nav a,#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];q('subtitle').textContent=SUBS[p];drawLogs();if(p=='cfg'&&!cfgDirty)loadCfg()}
 window.onhashchange=go;
 // ---------- gọi ESP32 ----------
 function toast(m,k){const t=document.createElement('div');t.className='toast '+(k||'');t.textContent=m;q('toasts').appendChild(t);setTimeout(()=>t.remove(),k=='bad'?6000:3500)}
@@ -466,6 +503,65 @@ async function poll(){try{st=await (await fetch('/api/state')).json();
   q('sConn').innerHTML='<i class="dot ok"></i>Đã kết nối';
   q('sWeb').innerHTML=st.webIp?`<i class="dot ok"></i>${esc(st.webIp)}`:'<i class="dot"></i>chưa nối'}
  catch(e){q('sConn').innerHTML='<i class="dot bad"></i>Mất kết nối'}}
+// ---------- cấu hình bản đồ / lộ trình ----------
+let cfg=null,cfgDirty=false;
+function cfgSetDirty(d){cfgDirty=d;q('cfgSave').classList.toggle('pri',d);q('cfgSave').innerHTML=ic('save')+(d?'Lưu thay đổi':'Lưu')}
+async function loadCfg(force){if(force&&cfgDirty&&!ask('Bỏ các thay đổi chưa lưu?'))return;
+ try{const r=await fetch('/api/floors');if(!r.ok)throw new Error(await r.text());cfg=await r.json();cfgSetDirty(false);drawCfg()}catch(e){toast('Không đọc được cấu hình: '+e.message,'bad')}}
+function plList(m){const k=names?names.maps.findIndex(x=>x.name==m):-1;return k>=0?'dl-p-'+k:'dl-plans'}
+const nv=v=>v==null?'':v;
+function drawCfg(){if(!cfg)return;const web=cfg.source=='web';q('cfgSrc').className='chip '+(web?'ok':'warn');
+ q('cfgSrc').textContent=web?'Đang dùng cấu hình lưu trên ESP32':'Đang dùng mặc định trong config.h';
+ const inp=(i,k,v,o)=>`<input class="inp ${o&&o.n?'n':''}" data-i="${i}" data-k="${k}" value="${esc(nv(v))}" ${o&&o.t?`type="number" step="any"`:''} ${o&&o.l?`list="${o.l}"`:''} placeholder="${o&&o.ph||''}">`;
+ q('cfgF').innerHTML=cfg.floors.map((f,i)=>{const l=plList(f.name);return`<tr><td><span class="no">${i}</span></td><td class="nm">${inp(i,'name',f.name,{l:'dl-maps',ph:'vd Sanh_A10'})}</td>
+  <td>${inp(i,'lift',f.lift,{t:1,n:1,ph:'–'})}</td><td>${inp(i,'in',f.in,{l,ph:'không dùng'})}</td><td>${inp(i,'out',f.out,{l,ph:'không dùng'})}</td><td>${inp(i,'turn',f.turn,{l,ph:'không xoay'})}</td>
+  <td>${inp(i,'x',f.x,{t:1,n:1})}</td><td>${inp(i,'y',f.y,{t:1,n:1})}</td><td>${inp(i,'yaw',f.yaw,{t:1,n:1})}</td>
+  <td class="acts"><button class="btn sm ic" title="Lấy toạ độ cabin từ plan trên robot" onclick="pickPose(${i})">${ic('loc')}</button><button class="btn sm ic ghost" title="Xoá" onclick="delF(${i})">${ic('trash')}</button></td></tr>`}).join('')
+  ||'<tr><td colspan="10"><div class="empty">Chưa có bản đồ nào – bấm Thêm bản đồ</div></td></tr>';
+ drawRoutes()}
+function drawRoutes(){const opts=v=>'<option value="">– chọn –</option>'+cfg.floors.filter(f=>f.name).map(f=>`<option ${f.name==v?'selected':''}>${esc(f.name)}</option>`).join('');
+ const pl=(i,k,v,m)=>`<input class="inp" data-r="${i}" data-k="${k}" value="${esc(v)}" list="${plList(m)}" placeholder="bỏ qua">`;
+ q('cfgR').innerHTML=cfg.routes.map((r,i)=>`<tr><td><span class="no">${i+1}</span></td><td class="nm"><input class="inp" data-r="${i}" data-k="name" value="${esc(r.name)}" placeholder="vd 12A_A10"></td>
+  <td>${pl(i,'before',r.before,r.src)}</td><td><select class="inp" data-r="${i}" data-k="src">${opts(r.src)}</select></td><td><select class="inp" data-r="${i}" data-k="dst">${opts(r.dst)}</select></td>
+  <td>${pl(i,'after',r.after,r.dst)}</td><td class="acts"><button class="btn sm ic ghost" title="Xoá" onclick="delR(${i})">${ic('trash')}</button></td></tr>`).join('')
+  ||'<tr><td colspan="7"><div class="empty">Chưa có lộ trình cố định</div></td></tr>'}
+function cfgInput(e){const t=e.target,k=t.dataset.k;if(!k)return;t.classList.remove('bad');
+ if(t.dataset.i!=null){const f=cfg.floors[+t.dataset.i];let v=t.value.trim();
+  if(k=='name'){const old=f.name;cfg.routes.forEach(r=>{if(r.src==old)r.src=v;if(r.dst==old)r.dst=v});f.name=v;
+   t.closest('tr').querySelectorAll('[data-k=in],[data-k=out],[data-k=turn]').forEach(x=>x.setAttribute('list',plList(v)));if(e.type=='change')drawRoutes()}
+  else f[k]=['lift','x','y','yaw'].includes(k)?(v===''?null:+v):v}
+ else{const r=cfg.routes[+t.dataset.r];r[k]=k=='name'?t.value.replace(/\s/g,''):t.value.trim();if(k=='src'||k=='dst')drawRoutes()}
+ cfgSetDirty(true)}
+['input','change'].forEach(ev=>{q('cfgF').addEventListener(ev,cfgInput);q('cfgR').addEventListener(ev,cfgInput)});
+function addF(){cfg.floors.push({name:'',lift:null,in:'EL_IN',out:'EL_OUT',turn:'Xoay',x:0,y:0,yaw:0});cfgSetDirty(true);drawCfg();
+ const r=q('cfgF').lastElementChild;r&&r.querySelector('input').focus()}
+function delF(i){const f=cfg.floors[i],u=cfg.routes.filter(r=>r.src==f.name||r.dst==f.name).map(r=>r.name);
+ if(u.length)return toast(`Lộ trình ${u.join(', ')} đang dùng '${f.name}' – xoá / sửa lộ trình trước`,'bad');
+ if(f.name&&!ask(`Xoá bản đồ '${f.name}' khỏi cấu hình?`))return;cfg.floors.splice(i,1);cfgSetDirty(true);drawCfg()}
+function addR(){const n=cfg.floors.filter(f=>f.name);cfg.routes.push({name:'',src:n[0]?n[0].name:'',before:'',dst:n[1]?n[1].name:'',after:''});cfgSetDirty(true);drawRoutes()}
+function delR(i){if(cfg.routes[i].name&&!ask(`Xoá lộ trình '${cfg.routes[i].name}'?`))return;cfg.routes.splice(i,1);cfgSetDirty(true);drawRoutes()}
+function markBad(sel,msg){const e=document.querySelector(sel);if(e){e.classList.add('bad');e.focus()}toast(msg,'bad');return false}
+function checkCfg(){for(const[i,f]of cfg.floors.entries()){const s=`#cfgF [data-i="${i}"]`;
+  if(!f.name)return markBad(s+'[data-k=name]',`Dòng ${i}: chưa điền tên bản đồ`);
+  for(const k of['x','y','yaw'])if(f[k]==null||isNaN(f[k]))return markBad(s+`[data-k=${k}]`,`'${f.name}': chưa điền ${k=='yaw'?'hướng':k}`)}
+ for(const[i,r]of cfg.routes.entries()){const s=`#cfgR [data-r="${i}"]`;
+  if(!r.name)return markBad(s+'[data-k=name]',`Lộ trình ${i+1}: chưa điền tên`);
+  if(!r.src||!r.dst)return markBad(s+`[data-k=${r.src?'dst':'src'}]`,`Lộ trình '${r.name}': chưa chọn bản đồ`);
+  if(r.src==r.dst)return markBad(s+'[data-k=dst]',`Lộ trình '${r.name}': bản đồ đi và đến phải khác nhau`)}
+ return true}
+async function saveCfg(){if(!cfg||!checkCfg())return;
+ try{const t=await post('/api/floors',{floors:cfg.floors,routes:cfg.routes});cfg=JSON.parse(t);cfgSetDirty(false);drawCfg();toast('Đã lưu – dùng ngay, không cần nạp lại','ok')}
+ catch(e){toast('Không lưu được: '+e.message,'bad')}}
+async function cfgReset(){if(!ask('Xoá cấu hình đã lưu, quay về bảng mặc định trong config.h?'))return;
+ try{cfg=JSON.parse(await post('/api/floors/reset',''));cfgSetDirty(false);drawCfg();toast('Đã về mặc định config.h','ok')}catch(e){toast(e.message,'bad')}}
+async function pickPose(i){const f=cfg.floors[i];if(!f.name)return toast('Điền tên bản đồ trước','bad');
+ const src=f.turn?{plan:f.turn,first:false}:f.out?{plan:f.out,first:true}:f.in?{plan:f.in,first:false}:null;
+ if(!src)return toast(`'${f.name}' chưa có plan nào để lấy toạ độ`,'bad');
+ const b=document.activeElement;b&&b.classList.add('wait');
+ try{const p=JSON.parse(await post('/api/robot/planpoint',{map:f.name,...src}));f.x=p.x;f.y=p.y;f.yaw=p.yaw;cfgSetDirty(true);drawCfg();
+  toast(`${f.name}: lấy ${src.first?'điểm đầu':'điểm cuối'} plan ${src.plan} → x ${p.x}, y ${p.y}, ${p.yaw}° – bấm Lưu`,'ok')}
+ catch(e){toast('Không lấy được toạ độ: '+e.message,'bad')}finally{b&&b.classList.remove('wait')}}
+window.addEventListener('beforeunload',e=>{if(cfgDirty){e.preventDefault();e.returnValue=''}});
 // ---------- robot: bản đồ & plan ----------
 async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps').innerHTML='<div class="empty">Đang tải…</div>';
  try{const r=await fetch('/api/robot/names');if(!r.ok)throw new Error(await r.text());names=await r.json();
@@ -475,6 +571,7 @@ async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps'
   document.querySelectorAll('datalist[data-pm]').forEach(e=>e.remove());
   names.maps.forEach((m,k)=>{const d=document.createElement('datalist');d.id='dl-p-'+k;d.dataset.pm=1;d.innerHTML=m.plans.map(p=>`<option value="${esc(p)}">`).join('');document.body.appendChild(d)});
   if(S())render();
+  if(cfg)drawCfg();
   q('namesInfo').textContent=`Robot đang ở: ${names.current||'?'} · ${names.maps.length} bản đồ, ${Object.keys(pl).length} tên plan`;
   q('rMaps').innerHTML=names.maps.map(m=>{const c=m.name==names.current;return`<div class="maprow ${c?'cur':''}"><div class="hd"><span class="bx map" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center">${ic('map')}</span><b>${esc(m.name)}</b>${c?'<span class="chip acc plain">Đang dùng</span>':
    `<button class="btn sm" data-sw="${esc(m.name)}">${ic('arr')}Đổi sang</button>`}</div><div class="plans">${m.plans.length?m.plans.map(p=>`<span class="pl">${esc(p)}${c?`<button title="Chạy plan" data-run="${esc(p)}">${ic('play','f')}</button>`:''}</span>`).join(''):'<span class="hint">Không có plan</span>'}</div></div>`}).join('')||'<div class="empty">Robot chưa có bản đồ</div>';

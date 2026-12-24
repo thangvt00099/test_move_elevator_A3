@@ -47,11 +47,13 @@ Lỗi ở bất kỳ bước nào:
 
 Trước khi biên dịch, chép `src/secrets.example.h` thành `src/secrets.h` rồi điền tên/mật khẩu WiFi và mật khẩu robot (`secrets.h` không đưa lên git).
 
+**Bảng bản đồ / tầng và lộ trình sửa trên web, mục ⚙ Cấu hình** – lưu trong bộ nhớ ESP32, bấm *Lưu* là dùng ngay, không cần nạp lại code. Nút 📍 ở mỗi dòng lấy toạ độ cabin từ robot (điểm cuối plan xoay, không có thì điểm đầu plan ra). `DEFAULT_FLOORS[]` / `DEFAULT_ROUTES[]` trong `config.h` chỉ là bảng mặc định, dùng khi chưa lưu gì trên web hoặc khi bấm *Về mặc định*. Quét lại bản đồ thì gốc toạ độ thường đổi → phải lấy lại x, y, hướng cabin dù giữ nguyên tên.
+
 Trong `src/config.h`:
 
-1. `lift_floor` của từng bản đồ trong `FLOORS[]`: số tầng gửi cho thang (`FLOOR_UNSET` = chưa điền, `trip` bị chặn).
+1. `lift_floor` của từng bản đồ trong `DEFAULT_FLOORS[]`: số tầng gửi cho thang (`FLOOR_UNSET` = chưa điền, `trip` bị chặn).
 
-   `FLOORS[]` ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"Sanh_A10", 1, "EL_IN", "EL_OUT", "Xoay", -0.62f, -0.03f, -179.0f}`.
+   Bảng tầng ghi **tên bản đồ** và **tên plan** đúng như trên web robot, ví dụ `{"Sanh_A10", 1, "EL_IN", "EL_OUT", "Xoay", -0.62f, -0.03f, -179.0f}`.
    - `plan_turn` (`"Xoay"`): chạy ngay sau `EL_IN`, cửa vẫn được giữ, để robot **quay mặt ra cửa thang**. Mặt ra cửa thì laser nhìn thấy sảnh qua cửa mở, robot cách xa vách cabin hơn → định vị trong thang dễ thành công, ít báo "vị trí không an toàn" (mã 108). `""` = không xoay.
    - `x, y, yaw`: vị trí robot trong cabin **lúc định vị trên bản đồ này**, hướng phải đúng hướng thật (đã xoay → mặt ra cửa). Lấy bằng điểm cuối plan `Xoay` của chính bản đồ đó. Sai hướng 180° là định vị thất bại.
    - Kịch bản ghép khối: thêm khối "Chạy plan `Xoay`" ngay sau khối "Chạy plan `EL_IN`" (cùng bản đồ) để khối "Định vị tại cabin" khớp hướng. Firmware tự tra `mapId`/`planId` khi khởi động (lệnh `floors`) và trước mỗi chuyến. Vẽ lại bản đồ hay plan mà giữ nguyên tên thì không phải sửa gì. Nếu tên sai, log sẽ in danh sách tên robot đang có.
@@ -124,10 +126,11 @@ Giao diện một trang: sidebar bên trái trên máy tính, thanh tab dưới 
 
 | Mục | Có gì |
 |---|---|
-| 🏠 Tổng quan | Mạng robot, thang (tầng, cửa, sóng), cửa có đang giữ không, việc đang chạy + tiến độ. Chạy nhanh kịch bản đã lưu và lộ trình trong `config.h`. Log gần đây |
+| 🏠 Tổng quan | Mạng robot, thang (tầng, cửa, sóng), cửa có đang giữ không, việc đang chạy + tiến độ. Chạy nhanh kịch bản đã lưu và lộ trình cố định (mục Cấu hình). Log gần đây |
 | 🧩 Lộ trình | Ghép khối kiểu Scratch (xem bên dưới) |
-| 🛗 Thang máy | Số tầng lớn, cửa, chuyển động, RSSI, gói cuối, lỗi/cảnh báo gần đây. Nút gọi theo tầng trong `config.h`, gọi tầng khác, nhả, ping, mở, đóng, giữ, thôi giữ, xoá lệnh gọi |
+| 🛗 Thang máy | Số tầng lớn, cửa, chuyển động, RSSI, gói cuối, lỗi/cảnh báo gần đây. Nút gọi theo tầng trong mục Cấu hình, gọi tầng khác, nhả, ping, mở, đóng, giữ, thôi giữ, xoá lệnh gọi |
 | 🤖 Robot | Bản đồ và plan trên robot (bấm "Tải từ robot"): đổi bản đồ, chạy plan. Dừng nhiệm vụ, về sạc, định vị cabin / toạ độ |
+| ⚙ Cấu hình | Bảng bản đồ ↔ tầng thang ↔ plan vào / ra / xoay ↔ toạ độ cabin, và lộ trình cố định. Lưu trên ESP32, không cần nạp lại code |
 | 📜 Log | Log đầy đủ, ô lọc, ô gõ lệnh như Serial |
 
 Thanh trên cùng luôn có: việc đang chạy, **⏯ Tiếp tục** (khi kịch bản chờ) và **■ DỪNG** (gửi `stop`, chạy ngay cả khi đang có lệnh khác).
@@ -153,7 +156,7 @@ Tạo lộ trình bằng cách ghép khối, **không cần sửa code hay nạp
 | 🤖 Robot | Chạy plan [tên] trên bản đồ [map] | Xong tự hủy về sạc. Ô bản đồ để trống = bản đồ lúc đó (web hiện gợi ý "(tự)"). Có ghi bản đồ thì ESP32 kiểm tra robot đúng bản đồ đó mới chạy |
 | | Về sạc · Dừng nhiệm vụ robot | `task/action type=3` · `task/quit` |
 | 🗺 Bản đồ | Đổi bản đồ [tên] | Đổi map, chờ robot tự định vị |
-| | Định vị tại cabin · Định vị x y hướng | Vị trí cabin trong `config.h` (thử 8 vị trí lệch) · toạ độ tự chọn |
+| | Định vị tại cabin · Định vị x y hướng | Vị trí cabin trong mục Cấu hình (thử 8 vị trí lệch) · toạ độ tự chọn |
 | 🛗 Thang | Gọi thang tới tầng [n] | Ping → gọi → chờ đúng tầng, đứng yên, cửa mở → giữ cửa. Đang giữ cửa tầng khác thì tự thôi giữ trước |
 | | Nhả thang | Thôi giữ + đóng cửa |
 | | Ping · Giữ cửa · Thôi giữ · Mở · Đóng | Lệnh lẻ |

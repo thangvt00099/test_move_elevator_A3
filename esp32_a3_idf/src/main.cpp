@@ -9,6 +9,7 @@
 
 #include "config.h"
 #include "Console.h"
+#include "Floors.h"
 #include "Lift.h"
 #include "Log.h"
 #include "Net.h"
@@ -26,6 +27,7 @@ extern "C" void app_main()
         nvs_flash_erase();
         nvs_flash_init();
     }
+    Floors::begin();
 
     if (!Lift::begin())
         logf("⚠ LoRa không khởi động được – lệnh thang sẽ báo lỗi");
@@ -33,7 +35,7 @@ extern "C" void app_main()
         logf("⚠ Không khởi động được %s", Net::linkName());
     Trip::begin();
     Console::begin();
-    if (WEB_AP_ENABLE)
+    if (WEB_AP_ENABLE || WEB_STA_ENABLE)
         Web::begin();
 
     logf("Chờ mạng %s tới robot %s…", Net::linkName(), ROBOT_HOST);
@@ -45,7 +47,7 @@ extern "C" void app_main()
         sleepMs(5000);
     }
     robot.markOldMessages();
-    logf("Kiểm tra bản đồ / plan trong config.h:");
+    logf("Kiểm tra bản đồ / plan trong cấu hình (%s):", Floors::fromStore() ? "đã lưu trên web" : "config.h");
     Trip::checkFloors();
     logf("Sẵn sàng. Gõ 'status' hoặc 'help'.");
 }

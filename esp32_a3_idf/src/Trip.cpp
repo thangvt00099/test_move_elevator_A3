@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "Floors.h"
 #include "Lift.h"
 #include "Log.h"
 #include "Net.h"
@@ -38,7 +39,7 @@ namespace
         JobType type;
         int src, dst;
         char name[64];
-        bool use_cfg; // JOB_LOCATE: dùng vị trí trong config.h (thử nhiều vị trí lệch)
+        bool use_cfg; // JOB_LOCATE: dùng vị trí trong Cấu hình (thử nhiều vị trí lệch)
         float x, y, yaw;
     };
 
@@ -392,7 +393,7 @@ namespace
             {
                 logf("  ✔ Định vị thành công (%s)", label);
                 if (i)
-                    logf("  ⚠ Vị trí đúng lệch so với cấu hình – nên chỉnh x/y/yaw trong config.h");
+                    logf("  ⚠ Vị trí đúng lệch so với cấu hình – nên chỉnh x, y, hướng cabin ở mục Cấu hình trên web");
                 return true;
             }
             if (!waitS(2))
@@ -506,7 +507,7 @@ namespace
         return true;
     }
 
-    // ---------------- Tra ID theo tên trong config.h ----------------
+    // ---------------- Tra ID theo tên trong Cấu hình ----------------
     struct FloorIds
     {
         char map_id[40] = "";
@@ -619,16 +620,16 @@ namespace
     // ---------------- Lộ trình đầy đủ ----------------
     const RouteCfg *routeByName(const char *name)
     {
-        for (int i = 0; i < ROUTE_COUNT; i++)
-            if (std::strcmp(ROUTES[i].name, name) == 0)
-                return &ROUTES[i];
+        for (int i = 0; i < Floors::routeCount(); i++)
+            if (std::strcmp(Floors::routes[i].name, name) == 0)
+                return &Floors::routes[i];
         return nullptr;
     }
 
     bool runRoute(const RouteCfg &r)
     {
-        const FloorCfg &src = FLOORS[r.src];
-        const FloorCfg &dst = FLOORS[r.dst];
+        const FloorCfg &src = Floors::list[r.src];
+        const FloorCfg &dst = Floors::list[r.dst];
         logf("Lộ trình '%s': [%s] → thang '%s' → '%s' → [%s]", r.name, r.plan_before[0] ? r.plan_before : "-", src.name,
              dst.name, r.plan_after[0] ? r.plan_after : "-");
 
@@ -679,9 +680,9 @@ namespace
     // ---------------- Việc thủ công (lệnh Serial) ----------------
     const FloorCfg *floorByName(const char *map_name)
     {
-        for (int i = 0; i < FLOOR_COUNT; i++)
-            if (std::strcmp(FLOORS[i].name, map_name) == 0)
-                return &FLOORS[i];
+        for (int i = 0; i < Floors::count(); i++)
+            if (std::strcmp(Floors::list[i].name, map_name) == 0)
+                return &Floors::list[i];
         return nullptr;
     }
 
@@ -699,7 +700,7 @@ namespace
         if (sw == 1)
             logf("✔ Đã đổi sang '%s' và robot đã định vị", name);
         else if (floorByName(name))
-            logf("✔ Đã đổi sang '%s' nhưng robot CHƯA định vị – gõ 'locate' để định vị ở vị trí cabin trong config.h", name);
+            logf("✔ Đã đổi sang '%s' nhưng robot CHƯA định vị – gõ 'locate' để định vị ở vị trí cabin trong Cấu hình", name);
         else
             logf("✔ Đã đổi sang '%s' nhưng robot CHƯA định vị – gõ 'locate <x> <y> <hướng°>'", name);
         return true;
@@ -734,7 +735,7 @@ namespace
                 return fail("không đọc được bản đồ hiện tại");
             const FloorCfg *f = floorByName(map_name);
             if (!f)
-                return fail("bản đồ '%s' không có trong config.h – gõ 'locate <x> <y> <hướng°>'", map_name);
+                return fail("bản đồ '%s' không có trong Cấu hình – gõ 'locate <x> <y> <hướng°>'", map_name);
             setStep("Định vị trên '%s' tại vị trí cabin (%.2f, %.2f, %.0f°)", map_name, f->x, f->y, f->yaw_deg);
             if (!localize(*f))
                 return false;
@@ -835,7 +836,7 @@ namespace
             else if (b.t == B_LOC_CABIN && !floorByName(map_name))
             {
                 g_sfailed = i;
-                return fail("khối %d: bản đồ '%s' chưa có vị trí cabin trong config.h", i + 1, map_name);
+                return fail("khối %d: bản đồ '%s' chưa có vị trí cabin trong Cấu hình", i + 1, map_name);
             }
         }
         logf("  ✔ Kịch bản hợp lệ (%d khối)", s.count);
@@ -990,9 +991,9 @@ namespace
                 switch (req.type)
                 {
                 case JOB_TRIP:
-                    ok = runTrip(FLOORS[req.src], FLOORS[req.dst]);
+                    ok = runTrip(Floors::list[req.src], Floors::list[req.dst]);
                     if (ok)
-                        logf("✔ CHUYẾN XONG sau %lld s: robot đã tới '%s'", (nowMs() - t0) / 1000, FLOORS[req.dst].name);
+                        logf("✔ CHUYẾN XONG sau %lld s: robot đã tới '%s'", (nowMs() - t0) / 1000, Floors::list[req.dst].name);
                     break;
                 case JOB_SWITCH_MAP:
                     ok = jobSwitchMap(req.name);
@@ -1055,21 +1056,21 @@ namespace Trip
             logf("Đang chạy chuyến khác (%s) – gõ 'stop' trước", g_step);
             return false;
         }
-        if (src < 0 || dst < 0 || src >= FLOOR_COUNT || dst >= FLOOR_COUNT || src == dst)
+        if (src < 0 || dst < 0 || src >= Floors::count() || dst >= Floors::count() || src == dst)
         {
-            logf("Chỉ số tầng không hợp lệ (0..%d, khác nhau)", FLOOR_COUNT - 1);
+            logf("Chỉ số tầng không hợp lệ (0..%d, khác nhau)", Floors::count() - 1);
             return false;
         }
-        if (FLOORS[src].lift_floor == FLOOR_UNSET || FLOORS[dst].lift_floor == FLOOR_UNSET)
+        if (Floors::list[src].lift_floor == FLOOR_UNSET || Floors::list[dst].lift_floor == FLOOR_UNSET)
         {
-            logf("Chưa điền lift_floor cho '%s' / '%s' trong config.h", FLOORS[src].name, FLOORS[dst].name);
+            logf("Chưa điền tầng thang cho '%s' / '%s' trong Cấu hình", Floors::list[src].name, Floors::list[dst].name);
             return false;
         }
-        if (!FLOORS[src].plan_in[0] || !FLOORS[dst].plan_out[0])
+        if (!Floors::list[src].plan_in[0] || !Floors::list[dst].plan_out[0])
         {
             logf("Bản đồ '%s' không dùng để vào thang hoặc '%s' không dùng để ra thang (plan_in / plan_out trống "
-                 "trong config.h) – chọn bản đồ khác, xem 'floors'",
-                 FLOORS[src].name, FLOORS[dst].name);
+                 "trong Cấu hình) – chọn bản đồ khác, xem 'floors'",
+                 Floors::list[src].name, Floors::list[dst].name);
             return false;
         }
         Request r{};
@@ -1124,20 +1125,20 @@ namespace Trip
             logf("Không có lộ trình '%s' – gõ 'routes' để xem danh sách", name);
             return false;
         }
-        if (r->src < 0 || r->dst < 0 || r->src >= FLOOR_COUNT || r->dst >= FLOOR_COUNT || r->src == r->dst)
+        if (r->src < 0 || r->dst < 0 || r->src >= Floors::count() || r->dst >= Floors::count() || r->src == r->dst)
         {
-            logf("Lộ trình '%s': src/dst sai trong config.h (0..%d, khác nhau)", name, FLOOR_COUNT - 1);
+            logf("Lộ trình '%s': src/dst sai trong Cấu hình (0..%d, khác nhau)", name, Floors::count() - 1);
             return false;
         }
-        if (FLOORS[r->src].lift_floor == FLOOR_UNSET || FLOORS[r->dst].lift_floor == FLOOR_UNSET)
+        if (Floors::list[r->src].lift_floor == FLOOR_UNSET || Floors::list[r->dst].lift_floor == FLOOR_UNSET)
         {
-            logf("Chưa điền lift_floor cho '%s' / '%s' trong config.h", FLOORS[r->src].name, FLOORS[r->dst].name);
+            logf("Chưa điền tầng thang cho '%s' / '%s' trong Cấu hình", Floors::list[r->src].name, Floors::list[r->dst].name);
             return false;
         }
-        if (!FLOORS[r->src].plan_in[0] || !FLOORS[r->dst].plan_out[0])
+        if (!Floors::list[r->src].plan_in[0] || !Floors::list[r->dst].plan_out[0])
         {
-            logf("Lộ trình '%s': '%s' không có plan vào thang hoặc '%s' không có plan ra thang trong config.h", name,
-                 FLOORS[r->src].name, FLOORS[r->dst].name);
+            logf("Lộ trình '%s': '%s' không có plan vào thang hoặc '%s' không có plan ra thang trong Cấu hình", name,
+                 Floors::list[r->src].name, Floors::list[r->dst].name);
             return false;
         }
         Request q{};
@@ -1148,13 +1149,13 @@ namespace Trip
 
     void listRoutes()
     {
-        for (int i = 0; i < ROUTE_COUNT; i++)
+        for (int i = 0; i < Floors::routeCount(); i++)
         {
-            const RouteCfg &r = ROUTES[i];
-            bool ok = r.src >= 0 && r.dst >= 0 && r.src < FLOOR_COUNT && r.dst < FLOOR_COUNT;
+            const RouteCfg &r = Floors::routes[i];
+            bool ok = r.src >= 0 && r.dst >= 0 && r.src < Floors::count() && r.dst < Floors::count();
             logf("  %-12s [%s] → thang: '%s' (tầng %d) → '%s' (tầng %d) → [%s]", r.name,
-                 r.plan_before[0] ? r.plan_before : "-", ok ? FLOORS[r.src].name : "?", ok ? FLOORS[r.src].lift_floor : 0,
-                 ok ? FLOORS[r.dst].name : "?", ok ? FLOORS[r.dst].lift_floor : 0, r.plan_after[0] ? r.plan_after : "-");
+                 r.plan_before[0] ? r.plan_before : "-", ok ? Floors::list[r.src].name : "?", ok ? Floors::list[r.src].lift_floor : 0,
+                 ok ? Floors::list[r.dst].name : "?", ok ? Floors::list[r.dst].lift_floor : 0, r.plan_after[0] ? r.plan_after : "-");
         }
     }
 
@@ -1240,9 +1241,9 @@ namespace Trip
             logf("Đang chạy chuyến – kiểm tra sau");
             return;
         }
-        for (int i = 0; i < FLOOR_COUNT; i++)
+        for (int i = 0; i < Floors::count(); i++)
         {
-            const FloorCfg &f = FLOORS[i];
+            const FloorCfg &f = Floors::list[i];
             FloorIds ids;
             char tang[16];
             if (f.lift_floor == FLOOR_UNSET)
