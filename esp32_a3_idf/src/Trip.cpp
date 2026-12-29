@@ -1,3 +1,6 @@
+#include <memory>
+#include <new>
+
 #include "Trip.h"
 
 #include <cctype>
@@ -1193,14 +1196,19 @@ namespace Trip
 
     bool runScriptByName(const char *name, bool step)
     {
-        static Script s;
+        std::unique_ptr<Script> s(new (std::nothrow) Script); // runScript chép sang g_script
+        if (!s)
+        {
+            logf("Kịch bản: ESP32 hết RAM");
+            return false;
+        }
         char err[128];
-        if (!Scripts::find(name, s, err, sizeof(err)))
+        if (!Scripts::find(name, *s, err, sizeof(err)))
         {
             logf("Kịch bản: %s", err);
             return false;
         }
-        return runScript(s, step);
+        return runScript(*s, step);
     }
 
     void scriptContinue()

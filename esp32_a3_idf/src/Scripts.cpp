@@ -1,3 +1,6 @@
+#include <memory>
+#include <new>
+
 #include "Scripts.h"
 
 #include <cstdio>
@@ -168,21 +171,24 @@ namespace Scripts
             return std::snprintf(err, en, "thiếu \"scripts\""), false;
         if (list.size() > SCRIPT_MAX_COUNT)
             return std::snprintf(err, en, "tối đa %d kịch bản", SCRIPT_MAX_COUNT), false;
-        static Script tmp; // lớn, không để trên stack
+        // ~7 KB: chỉ cấp phát khi lưu (không giữ RAM tĩnh, không để trên stack)
+        std::unique_ptr<Script> tmp(new (std::nothrow) Script);
+        if (!tmp)
+            return std::snprintf(err, en, "ESP32 hết RAM"), false;
         const char *names[SCRIPT_MAX_COUNT] = {};
         int k = 0;
         for (JsonObjectConst sc : list)
         {
             const char *name = sc["name"] | "";
-            if (!name[0] || std::strlen(name) >= sizeof(tmp.name))
-                return std::snprintf(err, en, "tên kịch bản trống hoặc dài quá %d ký tự", int(sizeof(tmp.name) - 1)),
+            if (!name[0] || std::strlen(name) >= sizeof(tmp->name))
+                return std::snprintf(err, en, "tên kịch bản trống hoặc dài quá %d ký tự", int(sizeof(tmp->name) - 1)),
                        false;
             for (int j = 0; j < k; j++)
                 if (std::strcmp(names[j], name) == 0)
                     return std::snprintf(err, en, "trùng tên kịch bản '%s'", name), false;
             names[k++] = name;
             char e2[96];
-            if (!parse(sc["blocks"].as<JsonArrayConst>(), tmp, e2, sizeof(e2)))
+            if (!parse(sc["blocks"].as<JsonArrayConst>(), *tmp, e2, sizeof(e2)))
                 return std::snprintf(err, en, "'%s': %s", name, e2), false;
         }
         nvs_handle_t h;

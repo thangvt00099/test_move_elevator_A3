@@ -1,3 +1,6 @@
+#include <memory>
+#include <new>
+
 #include "Web.h"
 
 #include <cmath>
@@ -68,10 +71,12 @@ namespace
         return httpd_resp_send(req, UI_PAGE, sizeof(UI_PAGE) - 1);
     }
 
+    // Bộ đệm lớn dùng chung cho mọi handler (httpd chỉ có 1 task nên không tranh nhau)
+    char g_big[(SCRIPT_STORE_MAX > Floors::STORE_MAX ? SCRIPT_STORE_MAX : Floors::STORE_MAX) + 64];
+
     esp_err_t onState(httpd_req_t *req)
     {
-        static char buf[3072];
-        Out o{buf, sizeof(buf)};
+        Out o{g_big, sizeof(g_big)};
         LiftStatus s = Lift::status();
         o.add("{\"net\":%s,\"link\":", Net::isUp() ? "true" : "false");
         o.str(Net::linkName());
@@ -142,12 +147,11 @@ namespace
             o.add(",\"queued\":%d", queued);
         }
         o.add("}");
-        return sendJson(req, buf, o.len);
+        return sendJson(req, g_big, o.len);
     }
 
     esp_err_t onLog(httpd_req_t *req)
     {
-        static char buf[12288];
         char qs[32], val[16];
         uint32_t since = 0;
         if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK &&
@@ -167,19 +171,19 @@ namespace
             while (s > since)
             {
                 int k = LogBuf::read(s - 1, tmp, sizeof(tmp)) ? int(std::strlen(tmp)) + 8 : 0;
-                if (total + k > 9000)
+                if (total + k > 5500)
                     break;
                 total += k;
                 s--;
             }
             since = s;
         }
-        Out o{buf, sizeof(buf)};
+        Out o{g_big, sizeof(g_big)};
         o.add("{\"lines\":[");
         char line[200];
         uint32_t seq = since;
         bool first = true;
-        for (; seq < next && o.len < int(sizeof(buf)) - 600; seq++)
+        for (; seq < next && o.len < int(sizeof(g_big)) - 600; seq++)
         {
             if (!LogBuf::read(seq, line, sizeof(line)))
                 continue;
@@ -189,7 +193,7 @@ namespace
             first = false;
         }
         o.add("],\"next\":%lu}", (unsigned long)seq);
-        return sendJson(req, buf, o.len);
+        return sendJson(req, g_big, o.len);
     }
 
     // Đọc body vào buf (tối đa n-1 byte). Trả độ dài, -1 nếu lỗi / quá lớn.
@@ -215,8 +219,6 @@ namespace
         httpd_resp_set_type(req, "text/plain; charset=utf-8");
         return httpd_resp_sendstr(req, msg);
     }
-
-    char g_big[(SCRIPT_STORE_MAX > Floors::STORE_MAX ? SCRIPT_STORE_MAX : Floors::STORE_MAX) + 64]; // body lớn (httpd chỉ có 1 task → dùng chung)
 
     esp_err_t onScriptsGet(httpd_req_t *req)
     {
@@ -244,14 +246,16 @@ namespace
         JsonDocument d;
         if (deserializeJson(d, g_big, len))
             return sendErr(req, "JSON sai");
-        static Script s;
+        std::unique_ptr<Script> s(new (std::nothrow) Script); // runScript chép sang g_script
+        if (!s)
+            return sendErr(req, "ESP32 hết RAM");
         char err[128];
-        std::snprintf(s.name, sizeof(s.name), "%s", (const char *)(d["name"] | "kịch bản"));
-        if (!Scripts::parse(d["blocks"].as<JsonArrayConst>(), s, err, sizeof(err)))
+        std::snprintf(s->name, sizeof(s->name), "%s", (const char *)(d["name"] | "kịch bản"));
+        if (!Scripts::parse(d["blocks"].as<JsonArrayConst>(), *s, err, sizeof(err)))
             return sendErr(req, err);
         if (Trip::active())
             return sendErr(req, "ESP32 đang chạy việc khác – bấm DỪNG hoặc chờ xong");
-        if (!Trip::runScript(s, d["step"] | false))
+        if (!Trip::runScript(*s, d["step"] | false))
             return sendErr(req, "Không bắt đầu được – xem log");
         return httpd_resp_sendstr(req, "ok");
     }
@@ -361,8 +365,7 @@ namespace
     // Tên bản đồ + plan trên robot (cho ô gợi ý ở trang ghép khối)
     esp_err_t onRobotNames(httpd_req_t *req)
     {
-        static char buf[4096];
-        Out o{buf, sizeof(buf)};
+        Out o{g_big, sizeof(g_big)};
         if (Mode::liftOnly())
             return sendErr(req, "Đang ở chế độ Chỉ thang – ESP32 không gọi robot (neofleet điều khiển robot)");
         if (!Net::isUp())
@@ -409,7 +412,7 @@ namespace
             o.add("]}");
         }
         o.add("]}");
-        return sendJson(req, buf, o.len);
+        return sendJson(req, g_big, o.len);
     }
 
     esp_err_t onCmd(httpd_req_t *req)

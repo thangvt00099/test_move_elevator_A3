@@ -6,7 +6,7 @@
 
 namespace
 {
-    constexpr int LINES = 120;    // số dòng giữ lại cho web
+    constexpr int LINES = 60;     // số dòng giữ lại cho web
     constexpr int LINE_LEN = 200; // byte mỗi dòng (UTF-8, dài hơn thì cắt)
     char g_lines[LINES][LINE_LEN];
     uint32_t g_next = 0; // số thứ tự dòng tiếp theo

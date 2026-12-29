@@ -18,6 +18,13 @@
 #include "Trip.h"
 #include "Web.h"
 #include "nvs_flash.h"
+#include "esp_heap_caps.h"
+
+static void logHeap(const char *when)
+{
+    logf("RAM trống %s: %u byte (khối lớn nhất %u)", when, unsigned(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+         unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
+}
 
 extern "C" void app_main()
 {
@@ -39,6 +46,7 @@ extern "C" void app_main()
     Console::begin();
     if (WEB_AP_ENABLE || WEB_STA_ENABLE)
         Web::begin();
+    logHeap("sau khi khởi động");
 
     if (Mode::liftOnly())
     {
@@ -54,6 +62,7 @@ extern "C" void app_main()
         sleepMs(5000);
     }
     robot.markOldMessages();
+    logHeap("sau đăng nhập");
     logf("Kiểm tra bản đồ / plan trong cấu hình (%s):", Floors::fromStore() ? "đã lưu trên web" : "config.h");
     Trip::checkFloors();
     logf("Sẵn sàng. Gõ 'status' hoặc 'help'.");
