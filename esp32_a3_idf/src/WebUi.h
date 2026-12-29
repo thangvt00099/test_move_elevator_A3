@@ -688,10 +688,12 @@ function fresh(){return !!st&&(st.active||(ackSeq!==null&&st.jobSeq>ackSeq))}
 function dismiss(){if(st&&!st.active){ackSeq=st.jobSeq;paint()}}
 function stopAll(){ackPending=true;cmd('stop');if(st&&!st.active)dismiss()}
 function run(step){runScript(clean(S()),step)}
+// Nút trong HTML (onclick="…") hiểu 'scripts' là document.scripts → gọi qua hàm này
+function runSaved(i,step){runScript(clean(scripts[i]),step)}
 function renderHomeScripts(){q('hScripts').innerHTML=scripts.filter(s=>s.blocks.length).map(s=>{const i=scripts.indexOf(s);
  return`<div class="li"><span class="av">${ic('route')}</span><div class="grow"><div class="nm">${esc(s.name)}</div><div class="ds">${s.blocks.length} khối · ${esc(s.blocks.filter(b=>b.t=='plan').map(b=>b.a+(b.m?' @'+b.m:'')).join(' → ')||'—')}</div></div>
  <div class="acts"><button class="btn sm ghost ic" title="Sửa" onclick="cur=${i};render();location.hash='#blocks'">${ic('edit')}</button><button class="btn sm ghost ic" title="Xoá" onclick="delSaved(${i})">${ic('trash')}</button>
- <button class="btn sm" title="Chạy từng khối" onclick="runScript(clean(scripts[${i}]),true)">${ic('step')}Từng khối</button><button class="btn sm go" onclick="runScript(clean(scripts[${i}]),false)">${ic('play','f')}Chạy</button></div></div>`}).join('')||'<div class="empty">Chưa có lộ trình – tạo ở mục <a href="#blocks">Lộ trình</a></div>'}
+ <button class="btn sm" title="Chạy từng khối" onclick="runSaved(${i},true)">${ic('step')}Từng khối</button><button class="btn sm go" onclick="runSaved(${i},false)">${ic('play','f')}Chạy</button></div></div>`}).join('')||'<div class="empty">Chưa có lộ trình – tạo ở mục <a href="#blocks">Lộ trình</a></div>'}
 // Xoá 1 lộ trình: chỉ xoá đúng lộ trình đó trong bản đã lưu trên ESP32 (không lưu kèm các sửa đổi chưa lưu khác)
 async function delSaved(i){const name=scripts[i].name,ss=st&&st.script;
  if(ss&&ss.active&&ss.name==name)return alert('Lộ trình đang chạy – bấm DỪNG trước');
