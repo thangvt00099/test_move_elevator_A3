@@ -180,6 +180,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 #pal .blk{font-size:13px;padding:7px 10px}#pal .blk:hover{filter:brightness(1.07);transform:translateX(2px)}
 .blk input{border:0;border-radius:999px;padding:3px 10px;color:#0f172a;background:#fff;font-weight:600;min-width:0}
 .blk input:focus{outline:2px solid rgba(255,255,255,.7)}
+.blk select{border:0;border-radius:999px;padding:3px 8px;color:#0f172a;background:#fff;font-weight:600}.blk select.clean{background:#fde68a;color:#78350f}
 .blk .no{background:rgba(0,0,0,.2);border-radius:999px;padding:1px 8px;font-size:12px;min-width:24px;text-align:center}
 .blk .wn{flex-basis:100%;background:#fff1f2;color:#b91c1c;border-radius:7px;padding:4px 9px;font-size:12.5px;font-weight:600}
 .blk .wn:empty{display:none}.blk input.bad{box-shadow:0 0 0 2px #dc2626}
@@ -598,8 +599,9 @@ async function loadNames(){q('namesInfo').textContent='Đang tải…';q('rMaps'
  catch(e){q('namesInfo').textContent='Không tải được: '+e.message;q('rMaps').innerHTML=`<div class="empty">Không tải được: ${esc(e.message)}</div>`}}
 // ---------- lộ trình ghép khối ----------
 const CAT={robot:'Robot',map:'Bản đồ',lift:'Thang máy',ctl:'Điều khiển'};
+const MODES=[[1,'chỉ đi'],[2,'hút bụi'],[3,'lau sàn'],[4,'đẩy bụi'],[5,'lau + hút']];
 const DEF={
- plan:{c:'robot',p:['Chạy plan',{f:'a',l:'plans',w:9},'trên bản đồ',{f:'m',l:'maps',w:10}],d:{a:'',m:''}},charge:{c:'robot',p:['Về sạc']},quit:{c:'robot',p:['Dừng nhiệm vụ robot']},
+ plan:{c:'robot',p:['Chạy plan',{f:'a',l:'plans',w:9},'trên bản đồ',{f:'m',l:'maps',w:10},{f:'mode',s:MODES,w:7},{f:'pw',s:[[1,'tiêu chuẩn'],[2,'mạnh']],w:6,cl:1},{t:'tối đa',cl:1},{f:'to',n:1,w:4,ph:'300',cl:1},{t:'s',cl:1}],d:{a:'',m:''}},charge:{c:'robot',p:['Về sạc']},quit:{c:'robot',p:['Dừng nhiệm vụ robot']},
  switch:{c:'map',p:['Đổi bản đồ',{f:'a',l:'maps',w:11}],d:{a:''}},loccab:{c:'map',p:['Định vị tại cabin']},
  locxy:{c:'map',p:['Định vị x',{f:'x',n:1,w:4},'y',{f:'y',n:1,w:4},'hướng',{f:'yaw',n:1,w:4},'°'],d:{x:0,y:0,yaw:0}},
  call:{c:'lift',p:['Gọi thang tới tầng',{f:'n',n:1,w:3},'→ chờ mở → giữ cửa'],d:{n:1}},free:{c:'lift',p:['Nhả thang (thôi giữ + đóng)']},
@@ -610,8 +612,12 @@ const SAMPLE={name:'12A_A10',blocks:[{t:'plan',a:'EL_WAIT',m:'Building 12A'},{t:
 const S=()=>scripts[cur];
 function setDirty(v){dirty=v;q('dirty').innerHTML=v?'<span class="chip warn">Chưa lưu</span>':'<span class="chip ok">Đã lưu</span>'}
 function blockHtml(b,i){const d=DEF[b.t];if(!d)return'';let h=i==null?'<span class="bd">':`<span class="bd"><span class="no">${i+1}</span>`;
+ const cln=(b.mode||1)>1;
  for(const p of d.p){if(typeof p=='string'){h+=`<span>${esc(p)}</span>`;continue}
-  h+=i==null?'<span class="ph">…</span>':`<input data-i="${i}" data-f="${p.f}" ${p.n?'type="number" step="any"':''} ${p.l?`list="${p.f=='a'&&b.t=='plan'?planList(b.m):'dl-'+p.l}"`:''} style="width:${p.w+1.5}em" value="${esc(b[p.f]??'')}">`}
+  if(p.cl&&(i==null||!cln))continue; // cường độ / thời gian: chỉ hiện khi chọn chế độ dọn
+  if(p.t){h+=`<span>${esc(p.t)}</span>`;continue}
+  if(p.s){if(i==null)continue;const v=b[p.f]||1;h+=`<select data-i="${i}" data-f="${p.f}" class="${p.f=='mode'&&cln?'clean':''}">${p.s.map(([k,t])=>`<option value="${k}" ${k==v?'selected':''}>${t}</option>`).join('')}</select>`;continue}
+  h+=i==null?'<span class="ph">…</span>':`<input data-i="${i}" data-f="${p.f}" ${p.n?'type="number" step="any"':''} ${p.l?`list="${p.f=='a'&&b.t=='plan'?planList(b.m):'dl-'+p.l}"`:''} style="width:${p.w+1.5}em" value="${esc(b[p.f]??'')}" ${p.ph?`placeholder="${p.ph}"`:''}>`}
  if(i!=null&&b.t=='plan')h+=`<span class="wn" data-w="${i}"></span>`;
  h+='</span>';
  if(i!=null)h+=`<span class="tools"><button title="Chạy riêng khối này" data-a="one" data-i="${i}">${ic('play','f')}</button><button title="Chạy từ khối này, từng khối" data-a="from" data-i="${i}">${ic('step')}</button><span class="gap"></span>`+
@@ -625,7 +631,9 @@ function insert(b,at){S().blocks.splice(at,0,b);setDirty(true);render()}
 function selList(){q('sel').innerHTML=scripts.map((s,i)=>`<option value="${i}" ${i==cur?'selected':''}>${esc(s.name)}</option>`).join('')}
 function render(){selList();q('name').value=S().name;const sk=q('stack');
  sk.innerHTML=S().blocks.map((b,i)=>`<div class="blk ${DEF[b.t]?DEF[b.t].c:'ctl'}" draggable="true" data-i="${i}">${blockHtml(b,i)}</div>`).join('');
- sk.querySelectorAll('.blk').forEach(e=>e.ondragstart=ev=>{if(ev.target.tagName=='INPUT'){ev.preventDefault();return}ev.dataTransfer.setData('text','move:'+e.dataset.i)});
+ sk.querySelectorAll('.blk').forEach(e=>e.ondragstart=ev=>{if(ev.target.tagName=='INPUT'||ev.target.tagName=='SELECT'){ev.preventDefault();return}ev.dataTransfer.setData('text','move:'+e.dataset.i)});
+ sk.querySelectorAll('select').forEach(e=>e.onchange=()=>{const b=S().blocks[e.dataset.i];b[e.dataset.f]=Number(e.value);
+  if(e.dataset.f=='mode'&&b.mode==4)b.pw=1;setDirty(true);render()});
  sk.querySelectorAll('input').forEach(e=>e.oninput=()=>{const b=S().blocks[e.dataset.i];b[e.dataset.f]=e.type=='number'?(e.value===''?'':Number(e.value)):e.value;
   if(b.t=='plan'&&e.dataset.f=='m'){const a=sk.querySelector(`input[data-i="${e.dataset.i}"][data-f="a"]`);if(a)a.setAttribute('list',planList(b.m))}
   setDirty(true);hints();paintRun()});
@@ -661,7 +669,8 @@ function addScript(){const n=prompt('Tên lộ trình:',uniq('lo_trinh'));if(!n)
 function dupScript(){const c=JSON.parse(JSON.stringify(S()));c.name=uniq(c.name);scripts.push(c);cur=scripts.length-1;setDirty(true);render()}
 function delScript(){if(!ask('Xoá lộ trình '+S().name+'? (bấm Lưu để xoá hẳn trên ESP32)'))return;scripts.splice(cur,1);if(!scripts.length)scripts.push({name:'lo_trinh',blocks:[]});cur=0;setDirty(true);render()}
 function rename(v){S().name=v;setDirty(true);selList();renderHomeScripts()}
-function clean(s){return{name:s.name.trim(),blocks:s.blocks.map(b=>{const o={t:b.t};for(const k of['a','m','n','x','y','yaw'])if(k in b&&!(k=='m'&&b[k]===''))o[k]=b[k];return o})}}
+function clean(s){return{name:s.name.trim(),blocks:s.blocks.map(b=>{const o={t:b.t};for(const k of['a','m','n','x','y','yaw'])if(k in b&&!(k=='m'&&b[k]===''))o[k]=b[k];
+ if(b.t=='plan'&&(b.mode||1)>1){o.mode=b.mode;o.pw=b.mode==4?1:(b.pw||1);if(b.to)o.to=b.to}return o})}}
 async function save(){try{await post('/api/scripts',{scripts:scripts.map(clean)});setDirty(false);renderHomeScripts();toast('Đã lưu vào ESP32','ok')}catch(e){alert('Chưa lưu: '+e.message)}}
 function exportJson(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({scripts:scripts.map(clean)},null,1)],{type:'application/json'}));a.download='lo_trinh_a3.json';a.click()}
 function importJson(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!Array.isArray(d.scripts))throw 0;

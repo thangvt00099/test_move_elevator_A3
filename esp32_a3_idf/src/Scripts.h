@@ -1,6 +1,7 @@
 #pragma once
 // Kịch bản ghép khối (trang web /blocks): mỗi kịch bản = danh sách khối chạy lần lượt.
 // Lưu trong NVS dạng JSON: {"scripts":[{"name":"12A_A10","blocks":[{"t":"plan","a":"EL_WAIT"},{"t":"call","n":13},…]}]}
+// Khối plan dọn: {"t":"plan","a":"DON_SANH","m":"Sanh A10","mode":3,"pw":1,"to":1800} (thiếu mode = chỉ đi)
 #include <ArduinoJson.h>
 
 #include <cstddef>
@@ -33,6 +34,10 @@ struct Block
     float x, y, yaw;
     char a[48];
     char m[48]; // B_PLAN: bản đồ chứa plan ("" = không ghi)
+    // B_PLAN: chế độ chạy. mode = taskMode robot (1 chỉ đi, 2 hút bụi, 3 lau sàn, 4 đẩy bụi, 5 lau + hút),
+    // power = cường độ (1 tiêu chuẩn, 2 mạnh), to = thời gian tối đa (giây, 0 = mặc định PLAN_TIMEOUT_S)
+    uint8_t mode, power;
+    uint16_t to;
 };
 
 constexpr int SCRIPT_MAX_BLOCKS = 64;

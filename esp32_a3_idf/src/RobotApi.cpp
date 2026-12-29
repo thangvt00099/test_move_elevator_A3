@@ -503,13 +503,13 @@ int RobotApi::action(int type)
     return get(path, d, &f);
 }
 
-int RobotApi::planIssued(const char *plan_id, int &data)
+int RobotApi::planIssued(const char *plan_id, int &data, int mode, int power)
 {
     JsonDocument b;
     b["reachChargePoint"] = false;
     b["planId"] = plan_id;
-    b["taskMode"] = TASK_MODE;
-    b["cleanIntensity"] = CLEAN_INTENSITY;
+    b["taskMode"] = mode;
+    b["cleanIntensity"] = power;
     char body[192];
     serializeJson(b, body, sizeof(body));
     JsonDocument f = baseFilter();

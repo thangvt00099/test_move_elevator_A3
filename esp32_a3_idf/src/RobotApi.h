@@ -5,6 +5,8 @@
 
 #include <cstddef>
 
+#include "config.h" // TASK_MODE, CLEAN_INTENSITY (mặc định của planIssued)
+
 struct RobotMsg
 {
     int code;
@@ -46,7 +48,8 @@ public:
     int running();                                  // 1 đang chạy plan, 0 không, -1 chưa biết
     int quitNoReturn();                             // GET /task/quit?autoReturn=false
     int action(int type);                           // GET /task/action?type=N (0 tiếp, 1 dừng, 3 về sạc)
-    int planIssued(const char *plan_id, int &data); // data: 1 true, 0 false, số khác = mã (vd 1146)
+    // data: 1 true, 0 false, số khác = mã (vd 1146). mode = taskMode (1 chỉ đi … 5), power = cleanIntensity (1/2)
+    int planIssued(const char *plan_id, int &data, int mode = TASK_MODE, int power = CLEAN_INTENSITY);
     int switchMap(const char *map_id, char *msg, size_t n);
     int initPoint(float x, float y, float qz, float qw, bool &accepted);
 

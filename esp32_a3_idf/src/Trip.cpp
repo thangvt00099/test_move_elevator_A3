@@ -164,10 +164,12 @@ namespace
         return fail("không hủy được chuyến về sạc sau %d s – bấm EMG / hủy trên web", CANCEL_RETURN_TIMEOUT_S);
     }
 
-    bool runPlan(const char *plan_id, const char *name, bool allow_5006)
+    // mode / power / timeout_s: chế độ dọn của plan (mặc định chỉ đi, PLAN_TIMEOUT_S)
+    bool runPlan(const char *plan_id, const char *name, bool allow_5006, int mode = TASK_MODE,
+                 int power = CLEAN_INTENSITY, int timeout_s = PLAN_TIMEOUT_S)
     {
         int data = 0;
-        int code = robot.planIssued(plan_id, data);
+        int code = robot.planIssued(plan_id, data, mode, power);
         if (code != 200 || data == 0)
             return fail("robot không nhận plan %s (code %d)", name, code);
         if (data == 1146 || data == 1147)
@@ -181,10 +183,10 @@ namespace
         RobotMsg msgs[20];
         while (!reason)
         {
-            if (nowMs() - t0 > PLAN_TIMEOUT_S * 1000LL)
+            if (nowMs() - t0 > timeout_s * 1000LL)
             {
                 robot.quitNoReturn();
-                return fail("%s chạy quá %d s", name, PLAN_TIMEOUT_S);
+                return fail("%s chạy quá %d s", name, timeout_s);
             }
             if (stopped())
                 return false;
@@ -707,7 +709,7 @@ namespace
         return true;
     }
 
-    bool jobRunPlan(const char *name)
+    bool jobRunPlan(const char *name, int mode = TASK_MODE, int power = CLEAN_INTENSITY, int timeout_s = PLAN_TIMEOUT_S)
     {
         setStep("Chạy plan '%s'", name);
         char map_id[40], map_name[64], plan_id[40];
@@ -720,7 +722,9 @@ namespace
         if (run != 0)
             return fail(run > 0 ? "robot đang chạy plan khác" : "không đọc được trạng thái robot");
         robot.markOldMessages();
-        if (!runPlan(plan_id, name, true))
+        if (mode != TASK_MODE || power != CLEAN_INTENSITY)
+            logf("  Chế độ chạy: taskMode %d, cường độ %d, tối đa %d s", mode, power, timeout_s);
+        if (!runPlan(plan_id, name, true, mode, power, timeout_s))
             return false;
         logf("✔ Plan '%s' xong, robot dừng tại chỗ (không về sạc)", name);
         return true;
@@ -863,7 +867,10 @@ namespace
                     return fail("robot đang ở bản đồ '%s', plan '%s' cần bản đồ '%s'", cur_name, b.a, b.m);
             }
             g_door_zone = Lift::holdingDoor(); // đang giữ cửa → robot có thể đi qua cửa thang
-            bool ok = jobRunPlan(b.a);
+            if (b.mode > 1 && g_door_zone)
+                return fail("không chạy plan DỌN '%s' khi đang giữ cửa thang – thêm khối Nhả thang trước", b.a);
+            bool ok = jobRunPlan(b.a, b.mode ? b.mode : TASK_MODE, b.power ? b.power : CLEAN_INTENSITY,
+                                 b.to ? b.to : PLAN_TIMEOUT_S);
             if (ok)
                 g_door_zone = false;
             return ok;

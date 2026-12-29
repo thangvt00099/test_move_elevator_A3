@@ -104,6 +104,31 @@ namespace Scripts
                     if (std::strlen(m) >= sizeof(b.m))
                         return std::snprintf(err, en, "khối %d: tên bản đồ dài quá", i), false;
                     std::snprintf(b.m, sizeof(b.m), "%s", m);
+                    b.mode = 1;
+                    b.power = 1;
+                    if (!o["mode"].isNull())
+                    {
+                        int md = o["mode"] | 0;
+                        if (md < 1 || md > 5)
+                            return std::snprintf(err, en, "khối %d: chế độ %d không hợp lệ (1..5)", i, md), false;
+                        b.mode = uint8_t(md);
+                    }
+                    if (!o["pw"].isNull())
+                    {
+                        int pw = o["pw"] | 0;
+                        if (pw < 1 || pw > 2)
+                            return std::snprintf(err, en, "khối %d: cường độ phải là 1 hoặc 2", i), false;
+                        b.power = uint8_t(pw);
+                    }
+                    if (b.mode == 4 && b.power != 1)
+                        return std::snprintf(err, en, "khối %d: đẩy bụi chỉ chạy cường độ tiêu chuẩn", i), false;
+                    if (!o["to"].isNull())
+                    {
+                        int to = o["to"] | -1;
+                        if (to != 0 && (to < 30 || to > 14400))
+                            return std::snprintf(err, en, "khối %d: thời gian tối đa 30..14400 giây (0 = mặc định)", i), false;
+                        b.to = uint16_t(to);
+                    }
                 }
             }
             else if (ti->need == 'n')
@@ -213,8 +238,17 @@ namespace Scripts
         const char *label = ti ? ti->label : "?";
         if (!ti || !ti->need)
             std::snprintf(out, n, "%s", label);
-        else if (b.t == B_PLAN && b.m[0])
-            std::snprintf(out, n, "%s '%s' (bản đồ '%s')", label, b.a, b.m);
+        else if (b.t == B_PLAN)
+        {
+            static const char *const MODES[] = {"", "", "hút bụi", "lau sàn", "đẩy bụi", "lau + hút"};
+            char extra[64] = "";
+            if (b.mode > 1 && b.mode <= 5)
+                std::snprintf(extra, sizeof(extra), " – DỌN: %s%s", MODES[b.mode], b.power == 2 ? ", mạnh" : "");
+            if (b.m[0])
+                std::snprintf(out, n, "%s '%s' (bản đồ '%s')%s", label, b.a, b.m, extra);
+            else
+                std::snprintf(out, n, "%s '%s'%s", label, b.a, extra);
+        }
         else if (ti->need == 'a')
             std::snprintf(out, n, "%s '%s'", label, b.a);
         else if (ti->need == 'n')
