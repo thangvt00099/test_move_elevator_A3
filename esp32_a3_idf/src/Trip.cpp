@@ -167,9 +167,8 @@ namespace
         return fail("không hủy được chuyến về sạc sau %d s – bấm EMG / hủy trên web", CANCEL_RETURN_TIMEOUT_S);
     }
 
-    // mode / power / timeout_s: chế độ dọn của plan (mặc định chỉ đi, PLAN_TIMEOUT_S)
-    bool runPlan(const char *plan_id, const char *name, bool allow_5006, int mode = TASK_MODE,
-                 int power = CLEAN_INTENSITY, int timeout_s = PLAN_TIMEOUT_S)
+    // Chạy plan 1 lần, tới khi robot báo xong (4040 / muốn về sạc / hết chạy) và đã chặn về sạc
+    bool runPlanOnce(const char *plan_id, const char *name, bool allow_5006, int mode, int power, int timeout_s)
     {
         int data = 0;
         int code = robot.planIssued(plan_id, data, mode, power);
@@ -236,6 +235,54 @@ namespace
             return false;
         logf("  ✔ %s xong", name);
         return true;
+    }
+
+    // mode / power / timeout_s: chế độ dọn của plan (mặc định chỉ đi, PLAN_TIMEOUT_S)
+    // Plan chỉ đi: robot có thể báo xong (4040) khi bỏ qua điểm bị chặn → so vị trí với điểm cuối,
+    // còn xa thì chạy lại plan (tối đa PLAN_END_RETRIES lần). Plan dọn không chạy lại (tránh dọn 2 lần).
+    bool runPlan(const char *plan_id, const char *name, bool allow_5006, int mode = TASK_MODE,
+                 int power = CLEAN_INTENSITY, int timeout_s = PLAN_TIMEOUT_S)
+    {
+        float ex = 0, ey = 0;
+        bool check = false;
+        if (mode == TASK_MODE)
+        {
+            int r = robot.planEnd(plan_id, ex, ey);
+            check = r == 1;
+            if (r < 0)
+                logf("  ⚠ Không đọc được điểm cuối plan %s – không kiểm tra robot đã tới chưa", name);
+        }
+        for (int attempt = 0;; attempt++)
+        {
+            if (!runPlanOnce(plan_id, name, allow_5006, mode, power, timeout_s))
+                return false;
+            if (!check)
+                return true;
+            float x, y, yaw;
+            bool got = false;
+            for (int i = 0; i < 3 && !got && !stopped(); i++)
+                got = RobotApi::pose(x, y, yaw);
+            if (!got)
+            {
+                logf("  ⚠ Không đọc được vị trí robot (cổng %d) – không kiểm tra điểm cuối %s", ROBOT_WS_PORT, name);
+                return true;
+            }
+            float dist = std::sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey));
+            if (dist <= PLAN_END_TOL_M)
+            {
+                logf("  Robot tại (%.2f, %.2f), cách điểm cuối %.2f m ✔", x, y, dist);
+                return true;
+            }
+            if (attempt >= PLAN_END_RETRIES)
+                return fail("%s: robot báo xong nhưng còn cách điểm cuối (%.2f, %.2f) %.2f m sau %d lần chạy lại",
+                            name, ex, ey, dist, PLAN_END_RETRIES);
+            if (stopped())
+                return false;
+            logf("  ⚠ Robot tại (%.2f, %.2f), còn cách điểm cuối (%.2f, %.2f) %.2f m → chạy lại %s (lần %d/%d)",
+                 x, y, ex, ey, dist, name, attempt + 1, PLAN_END_RETRIES);
+            sleepMs(1000);
+            robot.markOldMessages();
+        }
     }
 
     // ---------------- Robot: đổi bản đồ + định vị ----------------

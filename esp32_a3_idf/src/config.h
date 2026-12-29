@@ -75,6 +75,10 @@
 
 #define PLAN_TIMEOUT_S 300     // tối đa cho mỗi plan
 #define RUNNING_IDLE_CONFIRM 2 // số lần liên tiếp đọc "không chạy" mới coi là dừng
+// Plan chỉ đi (TASK_MODE): xong mà robot cách điểm cuối quá PLAN_END_TOL_M → chạy lại plan, tối đa PLAN_END_RETRIES lần
+#define PLAN_END_TOL_M 0.5f
+#define PLAN_END_RETRIES 2
+#define ROBOT_WS_PORT 29997 // WebSocket robot (vị trí ROBOT_GESTURE, không cần đăng nhập)
 #define CANCEL_RETURN_TIMEOUT_S 20
 #define SWITCH_MAP_TIMEOUT_S 15
 #define LOCALIZE_TIMEOUT_S 45

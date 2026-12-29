@@ -51,6 +51,10 @@ public:
     // data: 1 true, 0 false, số khác = mã (vd 1146). mode = taskMode (1 chỉ đi … 5), power = cleanIntensity (1/2)
     int planIssued(const char *plan_id, int &data, int mode = TASK_MODE, int power = CLEAN_INTENSITY);
     int switchMap(const char *map_id, char *msg, size_t n);
+    // Điểm cuối của plan (GET /map/planDetail). 1 = có, 0 = plan không có điểm, <0 = lỗi API
+    int planEnd(const char *plan_id, float &x, float &y);
+    // Vị trí robot từ WebSocket :ROBOT_WS_PORT (ROBOT_GESTURE, chỉ có khi đã định vị). false = không đọc được
+    static bool pose(float &x, float &y, float &yaw_deg, int timeout_ms = 3000);
     int initPoint(float x, float y, float qz, float qw, bool &accepted);
 
     // Log robot mới (cũ → mới). Trả số log mới, <0 nếu lỗi.
