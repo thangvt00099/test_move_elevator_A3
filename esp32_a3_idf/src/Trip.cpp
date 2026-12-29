@@ -422,47 +422,71 @@ namespace
         return fail("thang không nhận lệnh %s: %s", Lift::paramText(param, pb, sizeof(pb)), Lift::resultText(r));
     }
 
-    // Lỗi thang làm dừng chuyến
-    bool blockingLiftError(const char *c)
+    // Gọi thang tới tầng `floor` rồi chờ thang đứng ở tầng đó, cửa mở.
+    // Gọi không được thì GỌI LẠI, tối đa LIFT_ARRIVE_TIMEOUT_S:
+    //  - thang không nhận lệnh (không phản hồi / từ chối) → gọi lại sau LIFT_CALL_RETRY_S;
+    //  - thang báo lỗi (quá tải, camera thấy đầy, cửa không mở…) → gọi lại sau LIFT_CALL_RETRY_S;
+    //  - đã nhận lệnh mà quá LIFT_RECALL_S chưa thấy mở cửa ở tầng đó → gọi lại.
+    bool callLift(int floor)
     {
-        static const char *const BAD[] = {"SE3-01", "SE3-02", "SE3-03", "AE1-01", "AE3-04", "AE3-05", "AE3-06"};
-        for (const char *b : BAD)
-            if (std::strcmp(b, c) == 0)
-                return true;
-        return false;
-    }
-
-    bool checkLiftErrors(int64_t since)
-    {
-        LiftError e[8];
-        int n = Lift::errorsSince(since, e, 8);
-        for (int i = 0; i < n; i++)
-            if (blockingLiftError(e[i].code))
-                return fail("thang báo %s: %s", e[i].code, Lift::errorText(e[i].code));
-        return true;
-    }
-
-    // Chờ thang đứng ở tầng `floor`, cửa mở
-    bool waitLiftOpen(int floor)
-    {
-        int64_t t0 = nowMs();
+        char pb[24];
+        const char *what = Lift::paramText(int8_t(floor), pb, sizeof(pb));
+        int64_t t0 = nowMs(), err_since = t0 - 1, next_call = t0, lost_logged = 0;
+        int calls = 0;
+        char last[96] = "thang chưa nhận lệnh gọi";
         while (nowMs() - t0 < LIFT_ARRIVE_TIMEOUT_S * 1000LL)
         {
             if (stopped())
                 return false;
-            if (!checkLiftErrors(t0))
-                return false;
-            if (!Lift::alive())
-                return fail("mất tín hiệu thang quá %d s", LIFT_LOST_S);
             LiftStatus s = Lift::status();
             if (s.valid && s.floor == floor && s.motion == MOTION_STOPPED && s.door == DOOR_OPENED)
             {
-                logf("  ✔ Thang ở tầng %d, cửa mở", floor);
+                logf("  ✔ Thang ở tầng %d, cửa mở%s", floor, calls > 1 ? " (sau khi gọi lại)" : "");
                 return true;
+            }
+            LiftError e[4];
+            int n = Lift::errorsSince(err_since, e, 4);
+            for (int i = 0; i < n; i++)
+            {
+                std::snprintf(last, sizeof(last), "thang báo %s: %s", e[i].code, Lift::errorText(e[i].code));
+                logf("  ⚠ %s → gọi lại sau %d s", last, LIFT_CALL_RETRY_S);
+                if (e[i].at_ms > err_since)
+                    err_since = e[i].at_ms;
+                next_call = nowMs() + LIFT_CALL_RETRY_S * 1000LL;
+            }
+            if (!Lift::alive() && nowMs() - lost_logged > 15000)
+            {
+                lost_logged = nowMs();
+                std::snprintf(last, sizeof(last), "mất tín hiệu thang quá %d s", LIFT_LOST_S);
+                logf("  ⚠ %s – vẫn tiếp tục gọi", last);
+            }
+            if (nowMs() >= next_call)
+            {
+                calls++;
+                if (calls > 1)
+                    logf("  Gọi lại thang %s (lần %d, đã chờ %lld s)", what, calls, (long long)((nowMs() - t0) / 1000));
+                LiftResult r = Lift::command(int8_t(floor));
+                if (stopped())
+                    return false;
+                if (r == LiftResult::OK)
+                {
+                    if (calls == 1)
+                        logf("  ✔ Thang nhận lệnh gọi, chờ tới tầng %d mở cửa (gọi lại mỗi %d s nếu chưa tới, tối đa %d s)",
+                             floor, LIFT_RECALL_S, LIFT_ARRIVE_TIMEOUT_S);
+                    next_call = nowMs() + LIFT_RECALL_S * 1000LL;
+                    std::snprintf(last, sizeof(last), "chưa thấy thang ở tầng %d mở cửa", floor);
+                }
+                else
+                {
+                    std::snprintf(last, sizeof(last), "thang không nhận lệnh %s: %s", what, Lift::resultText(r));
+                    logf("  ⚠ %s → gọi lại sau %d s", last, LIFT_CALL_RETRY_S);
+                    next_call = nowMs() + LIFT_CALL_RETRY_S * 1000LL;
+                }
             }
             sleepMs(200);
         }
-        return fail("hết %d s chưa thấy thang ở tầng %d mở cửa", LIFT_ARRIVE_TIMEOUT_S, floor);
+        return fail("hết %d s, đã gọi %d lần mà thang chưa tới tầng %d mở cửa (%s)", LIFT_ARRIVE_TIMEOUT_S, calls, floor,
+                    last);
     }
 
     // ---------------- Thử thang từng bước (không đụng robot) ----------------
@@ -471,13 +495,12 @@ namespace
         setStep("Gọi thang tới tầng %d", floor);
         if (!Lift::radioOk())
             return fail("LoRa chưa sẵn sàng");
-        if (!liftCommand(LIFT_CMD_PING))
-            return false;
-        logf("  ✔ Thang trả lời ping");
-        if (!liftCommand(int8_t(floor)))
-            return false;
-        logf("  ✔ Thang nhận lệnh gọi, chờ tới tầng %d mở cửa (tối đa %d s, 'stop' để dừng)", floor, LIFT_ARRIVE_TIMEOUT_S);
-        if (!waitLiftOpen(floor))
+        LiftResult pr = Lift::command(LIFT_CMD_PING);
+        if (pr == LiftResult::OK)
+            logf("  ✔ Thang trả lời ping");
+        else
+            logf("  ⚠ Thang không trả lời ping (%s) – vẫn gọi, gọi lại nếu chưa được", Lift::resultText(pr));
+        if (!callLift(floor))
             return false;
         Lift::holdDoor(true);
         logf("✔ Thang ĐANG GIỮ CỬA ở tầng %d (gửi mở cửa mỗi %d s). Gõ 'nhathang' để nhả.", floor, DOOR_HOLD_PERIOD_S);
@@ -576,7 +599,7 @@ namespace
             return false;
 
         setStep("1. Gọi thang tới tầng %d", src.lift_floor);
-        if (!liftCommand(int8_t(src.lift_floor)) || !waitLiftOpen(src.lift_floor))
+        if (!callLift(src.lift_floor))
             return false;
         Lift::holdDoor(true);
 
@@ -596,7 +619,7 @@ namespace
         Lift::holdDoor(false);
         if (LIFT_CLOSE_BEFORE_CALL && Lift::command(LIFT_CMD_CLOSE) != LiftResult::OK)
             logf("  ⚠ Thang không nhận lệnh đóng cửa – vẫn gọi tầng đích");
-        if (!liftCommand(int8_t(dst.lift_floor)) || !waitLiftOpen(dst.lift_floor))
+        if (!callLift(dst.lift_floor))
             return false;
         Lift::holdDoor(true);
 

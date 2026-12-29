@@ -85,7 +85,9 @@
 #define LIFT_ID 1       // lift_id của module A trong cabin – HỎI LẠI bên thang máy
 #define LORA_ROBOT_ID 0 // 0 = lấy 2 byte cuối MAC (giống firmware caller), hoặc điền vd 0x4008
 
-#define LIFT_ARRIVE_TIMEOUT_S 180 // chờ thang tới tầng và mở cửa
+#define LIFT_ARRIVE_TIMEOUT_S 180 // chờ thang tới tầng và mở cửa (gồm cả các lần gọi lại)
+#define LIFT_RECALL_S 30          // thang đã nhận lệnh mà quá N giây chưa mở cửa ở tầng gọi → gọi lại
+#define LIFT_CALL_RETRY_S 5       // thang không nhận lệnh / báo lỗi → N giây sau gọi lại
 #define LIFT_LOST_S 10            // không nghe gói nào của thang quá N giây → coi là mất tín hiệu
 #define DOOR_HOLD_PERIOD_S 5      // đang giữ cửa: cứ N giây gửi lại lệnh mở cửa
 #define LIFT_CLOSE_BEFORE_CALL 1  // 1 = gửi lệnh đóng cửa trước khi gọi tầng đích
