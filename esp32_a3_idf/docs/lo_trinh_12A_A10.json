@@ -1,0 +1,215 @@
+{
+ "scripts": [
+  {
+   "name": "FULL_12A_A10_12A",
+   "blocks": [
+    {
+     "t": "plan",
+     "a": "PLAN_WAIT",
+     "m": "12A"
+    },
+    {
+     "t": "call",
+     "n": 13
+    },
+    {
+     "t": "plan",
+     "a": "EL_IN",
+     "m": "12A"
+    },
+    {
+     "t": "plan",
+     "a": "XOAY",
+     "m": "12A"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "wait",
+     "n": 8
+    },
+    {
+     "t": "call",
+     "n": 1
+    },
+    {
+     "t": "switch",
+     "a": "Sanh A10"
+    },
+    {
+     "t": "loccab"
+    },
+    {
+     "t": "plan",
+     "a": "EL_OUT",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "plan",
+     "a": "PLAN_WAIT",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "call",
+     "n": 1
+    },
+    {
+     "t": "plan",
+     "a": "EL_IN",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "plan",
+     "a": "XOAY",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "wait",
+     "n": 8
+    },
+    {
+     "t": "call",
+     "n": 13
+    },
+    {
+     "t": "switch",
+     "a": "12A"
+    },
+    {
+     "t": "loccab"
+    },
+    {
+     "t": "plan",
+     "a": "EL_OUT",
+     "m": "12A"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "plan",
+     "a": "SWITCH TO CHARGE MAP",
+     "m": "12A"
+    },
+    {
+     "t": "switch",
+     "a": "12A_CHARGE"
+    },
+    {
+     "t": "charge"
+    }
+   ]
+  },
+  {
+   "name": "XUONG_A10",
+   "blocks": [
+    {
+     "t": "plan",
+     "a": "PLAN_WAIT",
+     "m": "12A"
+    },
+    {
+     "t": "call",
+     "n": 13
+    },
+    {
+     "t": "plan",
+     "a": "EL_IN",
+     "m": "12A"
+    },
+    {
+     "t": "plan",
+     "a": "XOAY",
+     "m": "12A"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "call",
+     "n": 1
+    },
+    {
+     "t": "switch",
+     "a": "Sanh A10"
+    },
+    {
+     "t": "loccab"
+    },
+    {
+     "t": "plan",
+     "a": "EL_OUT",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "free"
+    }
+   ]
+  },
+  {
+   "name": "VE_12A",
+   "blocks": [
+    {
+     "t": "plan",
+     "a": "PLAN_WAIT",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "call",
+     "n": 1
+    },
+    {
+     "t": "plan",
+     "a": "EL_IN",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "plan",
+     "a": "XOAY",
+     "m": "Sanh A10"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "call",
+     "n": 13
+    },
+    {
+     "t": "switch",
+     "a": "12A"
+    },
+    {
+     "t": "loccab"
+    },
+    {
+     "t": "plan",
+     "a": "EL_OUT",
+     "m": "12A"
+    },
+    {
+     "t": "free"
+    },
+    {
+     "t": "plan",
+     "a": "SWITCH TO CHARGE MAP",
+     "m": "12A"
+    },
+    {
+     "t": "switch",
+     "a": "12A_CHARGE"
+    },
+    {
+     "t": "charge"
+    }
+   ]
+  }
+ ]
+}

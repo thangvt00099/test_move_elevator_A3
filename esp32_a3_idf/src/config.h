@@ -131,16 +131,14 @@ struct FloorCfg
 };
 
 inline constexpr FloorCfg DEFAULT_FLOORS[] = {
-    // Đọc từ robot 23/12/2026. x, y, yaw = robot trong cabin, MẶT RA CỬA (= điểm cuối plan Xoay của bản đồ đó)
-    // Mỗi bản đồ chỉ có 1 điểm mốc (trạm sạc / điểm xuất phát) nên tầng 13 dùng 2 bản đồ:
-    //   đi XUỐNG: 12A_CHARGE (PLAN_WAIT, EL_IN, Xoay) → thang → Sanh_A10 (định vị cabin, EL_OUT)
-    //   đi LÊN  : Sanh_A10 (EL_IN, Xoay) → thang → 12A (định vị cabin, EL_OUT, GO_HOME tới gần sạc)
-    //             → đổi sang 12A_CHARGE, robot tự định vị theo trạm sạc
-    // "" = bản đồ đó không dùng cho bước này (không phải lỗi thiếu plan).
-    //  tên bản đồ    tầng  plan_in  plan_out  plan_turn   x       y       yaw°
-    {"12A_CHARGE",    13,   "EL_IN", "",       "Xoay",     5.80f,  8.92f,   -0.5f},  // chỉ để VÀO thang ở tầng 13
-    {"Sanh_A10",       1,   "EL_IN", "EL_OUT", "Xoay",    -0.62f, -0.03f, -179.0f},  // tầng 1: vào và ra
-    {"12A",           13,   "",      "EL_OUT", "",         0.02f, -0.02f,    1.5f},  // chỉ để RA thang ở tầng 13 (= điểm đầu EL_OUT)
+    // Đọc từ robot 28/12/2026 (qua ESP32). Mỗi bản đồ đủ EL_IN, XOAY, EL_OUT (tên phân biệt hoa/thường).
+    // x, y, yaw = robot trong cabin, MẶT RA CỬA = điểm cuối plan XOAY của chính bản đồ đó.
+    //  12A    : EL_IN (3.39,0.02)→(-0.21,-0.02) | XOAY →(0.31,-0.03) | EL_OUT (0.32,-0.04)→(3.35,-0.01)
+    //  Tang 14: EL_IN (3.68,0.69)→(-0.18,-0.04) | XOAY →(0.44,0.02)  | EL_OUT (0.40,0.04)→(3.31,0.62)
+    // Tầng thang: 12A = tầng 13 (đã chạy thật), Tang 14 = 14 (CHƯA thử – kiểm tra số tầng bên thang).
+    //  tên bản đồ  tầng  plan_in  plan_out  plan_turn   x       y       yaw°
+    {"12A",         13,   "EL_IN", "EL_OUT", "XOAY",     0.31f, -0.03f,  -1.9f},
+    {"Tang 14",     14,   "EL_IN", "EL_OUT", "XOAY",     0.44f,  0.02f,  11.1f},
 };
 inline constexpr int DEFAULT_FLOOR_COUNT = sizeof(DEFAULT_FLOORS) / sizeof(DEFAULT_FLOORS[0]);
 
@@ -163,10 +161,10 @@ struct RouteCfg
 };
 
 inline constexpr RouteCfg DEFAULT_ROUTES[] = {
-    // Quy trình: PLAN_WAIT tới cửa thang → gọi thang → EL_IN → Xoay → thang chạy → đổi map, định vị → EL_OUT → nhả thang
-    {"12A_A10", 0, "PLAN_WAIT", 1, ""},
-    // Đi lên: ra thang trên bản đồ 12A rồi GO_HOME tới gần sạc. Bước đổi sang 12A_CHARGE sau đó làm bằng
-    // kịch bản ghép khối (lộ trình cố định không có bước đổi bản đồ cuối). Sanh_A10 chưa có plan tới cửa thang.
-    {"A10_12A", 1, "", 2, "GO_HOME"},
+    // Quy trình: [plan_before] → gọi thang → EL_IN → XOAY → thang chạy → đổi map, định vị → EL_OUT → nhả thang → [plan_after]
+    // PLAN_WAIT (mỗi bản đồ) đưa robot tới trước cửa thang, điểm cuối ≈ điểm đầu EL_IN.
+    {"12A_14",       0, "PLAN_WAIT", 1, "PLAN_1"}, // tới Tang 14 rồi chạy PLAN_1 (2.44,-0.57)→(2.95,-3.00)
+    {"14_12A_P1",    1, "PLAN_WAIT", 0, "PLAN_1"}, // về 12A rồi chạy PLAN_1 (2.16,-5.01)→(2.26,-7.37)
+    {"14_12A_P2",    1, "PLAN_WAIT", 0, "PLAN_2"}, // về 12A rồi chạy PLAN_2 (2.25,-1.80)→(2.26,-3.30)
 };
 inline constexpr int DEFAULT_ROUTE_COUNT = sizeof(DEFAULT_ROUTES) / sizeof(DEFAULT_ROUTES[0]);
