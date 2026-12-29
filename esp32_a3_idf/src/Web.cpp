@@ -347,6 +347,50 @@ namespace
         return sendJson(req, out, n);
     }
 
+    // Trang Bản đồ: tên bản đồ đang dùng + ảnh và thông số ghép toạ độ của mọi bản đồ
+    // {"current":"12A","maps":[{"name":"12A","img":"/resource/map/2026…/map.png","res":0.05,"ox":-15.84,"oy":-9.95}]}
+    // Trình duyệt tự tải ảnh (không cần token) và nghe vị trí robot qua WebSocket của robot.
+    // Cho gọi cả khi đang chạy lộ trình: chỉ 2 lệnh đọc ngắn, trang chỉ gọi khi mở / đổi bản đồ.
+    esp_err_t onRobotMaps(httpd_req_t *req)
+    {
+        Out o{g_big, sizeof(g_big)};
+        if (Mode::liftOnly())
+            return sendErr(req, "Đang ở chế độ Chỉ thang – ESP32 không gọi robot (neofleet điều khiển robot)");
+        if (!Net::isUp())
+            return sendErr(req, "Chưa có mạng tới robot");
+        RobotApi::markQuickTask(); // robot không trả lời → báo lỗi sau vài giây, không treo web
+        char cur[40] = "", cur_name[64] = "";
+        robot.currentMap(cur, sizeof(cur), cur_name, sizeof(cur_name));
+        JsonDocument f = RobotApi::baseFilter();
+        JsonObject it = f["data"].add<JsonObject>();
+        it["mapName"] = true;
+        it["mapUrl"] = true;
+        it["config"]["imagePath"] = true;
+        it["config"]["resolution"] = true;
+        it["config"]["origin"] = true;
+        JsonDocument maps;
+        if (robot.get("/map/maps", maps, &f) != 200)
+            return sendErr(req, "Không đọc được danh sách bản đồ");
+        o.add("{\"current\":");
+        o.str(cur_name);
+        o.add(",\"maps\":[");
+        bool first = true;
+        for (JsonObject m : maps["data"].as<JsonArray>())
+        {
+            JsonObject c = m["config"];
+            const char *img = c["imagePath"] | (m["mapUrl"] | "");
+            o.add("%s{\"name\":", first ? "" : ",");
+            first = false;
+            o.str(m["mapName"] | "");
+            o.add(",\"img\":");
+            o.str(img);
+            o.add(",\"res\":%.4f,\"ox\":%.3f,\"oy\":%.3f}", double(c["resolution"] | 0.05f),
+                  double(c["origin"][0] | 0.0f), double(c["origin"][1] | 0.0f));
+        }
+        o.add("]}");
+        return sendJson(req, g_big, o.len);
+    }
+
     // {"liftOnly":true} – bật / tắt chế độ Chỉ thang (Mode.h)
     esp_err_t onMode(httpd_req_t *req)
     {
@@ -470,6 +514,7 @@ namespace Web
             {"/api/floors/reset", HTTP_POST, onFloorsReset, nullptr},
             {"/api/robot/planpoint", HTTP_POST, onPlanPoint, nullptr},
             {"/api/mode", HTTP_POST, onMode, nullptr},
+            {"/api/robot/maps", HTTP_GET, onRobotMaps, nullptr},
         };
         for (const auto &u : uris)
             httpd_register_uri_handler(h, &u);

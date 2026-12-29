@@ -210,6 +210,12 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 @keyframes tin{from{transform:translateY(10px) scale(.98);opacity:0}}
 /* ---------- thanh tab điện thoại ---------- */
 #tabs{display:none}
+.mvw{position:relative;height:calc(100vh - 250px);min-height:340px;border-radius:12px;overflow:hidden;background:var(--bg2);border:1px solid var(--line);touch-action:none}
+.mvw canvas{display:block;width:100%;height:100%;cursor:grab}.mvw canvas:active{cursor:grabbing}
+.mvi{position:absolute;left:10px;bottom:10px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:9px;padding:5px 9px;font-size:12px;color:var(--ink2);pointer-events:none;font-variant-numeric:tabular-nums}
+.mvi:empty{display:none}.mvbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.ch .r select.inp{padding:5px 8px;font-size:12.5px;border-radius:8px;max-width:180px}
+.btn.on{border-color:var(--acc);color:var(--acc);background:var(--accS)}
+@media(max-width:860px){.mvw{height:48vh;min-height:280px}#tabs a{white-space:nowrap;font-size:10.5px;letter-spacing:-.01em}.ch.mvh{flex-wrap:wrap}.ch.mvh .r{flex-wrap:wrap;margin-left:0;width:100%}}
 @media(max-width:1100px){.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g32{grid-template-columns:1fr}}
 @media(max-width:860px){
  #side{display:none}#main{margin-left:0}.top{padding:10px 14px;min-height:58px;gap:10px}.ttl p{display:none}.ttl h1{font-size:17px}
@@ -273,6 +279,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
  <nav id="nav">
   <a href="#home" data-p="home"><svg class="i"><use href="#i-home"/></svg>Tổng quan</a>
   <a href="#blocks" data-p="blocks"><svg class="i"><use href="#i-route"/></svg>Lộ trình</a>
+  <a href="#map" data-p="map"><svg class="i"><use href="#i-map"/></svg>Bản đồ</a>
   <a href="#lift" data-p="lift"><svg class="i"><use href="#i-lift"/></svg>Thang máy</a>
   <a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
  </nav>
@@ -398,6 +405,19 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
  </section>
 
  <!-- ===== Cấu hình ===== -->
+ <!-- ===== Bản đồ trực tiếp ===== -->
+ <section class="page" id="p-map">
+  <div class="card"><div class="ch mvh"><span class="bx map"><svg class="i s"><use href="#i-map"/></svg></span><h3 id="mvName">Bản đồ</h3>
+   <span class="r"><select id="mvSel" class="inp" onchange="mvPick(this.value)" title="Bản đồ đang xem"></select>
+    <button class="btn sm on" id="mvFol" onclick="mvFollow(!mv.follow)" title="Giữ robot ở giữa khung"><svg class="i s"><use href="#i-loc"/></svg>Theo robot</button>
+    <button class="btn sm" onclick="mvFit()" title="Hiện cả bản đồ">Vừa khung</button>
+    <button class="btn sm" onclick="mvLoad()" title="Đọc lại bản đồ đang dùng từ robot"><svg class="i s"><use href="#i-ref"/></svg>Tải lại</button></span></div>
+   <div class="mvw" id="mvW"><canvas id="mv"></canvas><div class="mvi" id="mvInfo"></div></div>
+   <div class="mvbar" id="mvBar"></div>
+   <p class="hint" style="margin-bottom:0">Vị trí robot lấy thẳng từ robot (WebSocket, không đăng nhập) – máy đang xem phải bắt WiFi robot. Lăn chuột / chụm 2 ngón để phóng to, kéo để di chuyển, bấm 1 điểm để xem toạ độ.
+    IP robot trên WiFi: <input id="mvHost" class="inp" style="width:110px;padding:3px 7px;font-size:12px" onchange="mvSetHost(this.value)"></p></div>
+ </section>
+
  <section class="page" id="p-cfg">
   <div class="cfgbar"><span id="cfgSrc" class="chip plain">…</span>
    <span class="r"><button class="btn" onclick="loadNames()"><svg class="i s"><use href="#i-ref"/></svg>Tải tên từ robot</button>
@@ -438,7 +458,7 @@ button,input,select{font:inherit;color:inherit}a{color:var(--acc)}
 </div>
 <nav id="tabs">
  <a href="#home" data-p="home"><svg class="i"><use href="#i-home"/></svg>Tổng quan</a><a href="#blocks" data-p="blocks"><svg class="i"><use href="#i-route"/></svg>Lộ trình</a>
- <a href="#lift" data-p="lift"><svg class="i"><use href="#i-lift"/></svg>Thang</a><a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
+ <a href="#map" data-p="map"><svg class="i"><use href="#i-map"/></svg>Bản đồ</a><a href="#lift" data-p="lift"><svg class="i"><use href="#i-lift"/></svg>Thang</a><a href="#robot" data-p="robot"><svg class="i"><use href="#i-bot"/></svg>Robot</a>
  <a href="#cfg" data-p="cfg"><svg class="i"><use href="#i-gear"/></svg>Cấu hình</a><a href="#log" data-p="log"><svg class="i"><use href="#i-term"/></svg>Log</a></nav>
 <div id="toasts"></div><datalist id="dl-plans"></datalist><datalist id="dl-maps"></datalist>
 <script>
@@ -446,15 +466,15 @@ const q=id=>document.getElementById(id),val=id=>q(id).value.trim(),ask=m=>confir
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ic=(n,c)=>`<svg class="i s ${c||''}"><use href="#i-${n}"/></svg>`;
 let ackSeq=null,ackPending=false,runOff=0,prevLift='',prevCmd='',st=null,logs=[],since=0,scripts=[],cur=0,dirty=false,runSig=null,names=null;
-const TITLES={home:'Tổng quan',blocks:'Lộ trình',lift:'Thang máy',robot:'Robot',cfg:'Cấu hình',log:'Log & lệnh'};
-const SUBS={home:'Trạng thái và chạy nhanh',blocks:'Ghép khối thành lộ trình, lưu trên ESP32',lift:'Theo dõi và điều khiển thang qua LoRa',robot:'Bản đồ, plan, định vị',cfg:'Bản đồ, vị trí cabin, lộ trình – lưu trên ESP32, không cần nạp lại code',log:'Log ESP32 và gõ lệnh như Serial'};
+const TITLES={home:'Tổng quan',blocks:'Lộ trình',map:'Bản đồ',lift:'Thang máy',robot:'Robot',cfg:'Cấu hình',log:'Log & lệnh'};
+const SUBS={home:'Trạng thái và chạy nhanh',map:'Vị trí robot trực tiếp trên bản đồ – không cần mở web Allytool',blocks:'Ghép khối thành lộ trình, lưu trên ESP32',lift:'Theo dõi và điều khiển thang qua LoRa',robot:'Bản đồ, plan, định vị',cfg:'Bản đồ, vị trí cabin, lộ trình – lưu trên ESP32, không cần nạp lại code',log:'Log ESP32 và gõ lệnh như Serial'};
 // ---------- điều hướng / giao diện ----------
-function theme(t){t=t||(document.documentElement.dataset.theme=='dark'?'light':'dark');document.documentElement.dataset.theme=t;localStorage.a3theme=t;themeBtn()}
+function theme(t){t=t||(document.documentElement.dataset.theme=='dark'?'light':'dark');document.documentElement.dataset.theme=t;localStorage.a3theme=t;themeBtn();mvDraw()}
 function themeBtn(){const d=document.documentElement.dataset.theme=='dark';document.querySelectorAll('.thIc use').forEach(u=>u.setAttribute('href',d?'#i-sun':'#i-moon'));
  document.querySelectorAll('.thTx').forEach(e=>e.textContent=d?'Giao diện sáng':'Giao diện tối')}
 function go(){let p=(location.hash||'').slice(1);if(location.pathname=='/blocks'&&!p)p='blocks';if(!TITLES[p])p='home';
  document.querySelectorAll('.page').forEach(e=>e.classList.toggle('on',e.id=='p-'+p));
- document.querySelectorAll('#side nav a,#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];q('subtitle').textContent=SUBS[p];drawLogs();if(p=='cfg'&&!cfgDirty)loadCfg()}
+ document.querySelectorAll('#side nav a,#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));q('title').textContent=TITLES[p];q('subtitle').textContent=SUBS[p];drawLogs();if(p=='cfg'&&!cfgDirty)loadCfg();mvShow(p=='map')}
 window.onhashchange=go;
 // ---------- gọi ESP32 ----------
 function toast(m,k){const t=document.createElement('div');t.className='toast '+(k||'');t.textContent=m;q('toasts').appendChild(t);setTimeout(()=>t.remove(),k=='bad'?6000:3500)}
@@ -513,12 +533,117 @@ async function poll(){try{st=await (await fetch('/api/state')).json();
   if(l.lines.length){logs.push(...l.lines);if(logs.length>1500)logs=logs.slice(-1200);drawLogs()}since=l.next;
   if(prevLift&&!st.liftCmd){const r=[...logs].reverse().find(x=>/Thang: .*→/.test(x));if(r){const m=r.replace(/^\[[^\]]*\]\s*/,'');toast(m,/→ OK/.test(m)?'ok':'bad')}}
   if(prevCmd&&!st.cmd)toast('Xong: '+prevCmd);
-  prevLift=st.liftCmd;prevCmd=st.cmd;
+  prevLift=st.liftCmd;prevCmd=st.cmd;mvState();
   q('sConn').innerHTML='<i class="dot ok"></i>Đã kết nối';
   q('sMode').textContent=st.liftOnly?'Chỉ thang':'Robot + thang';q('mFull').classList.toggle('on',!st.liftOnly);q('mLift').classList.toggle('on',!!st.liftOnly);
   q('rLiftOnly').style.display=st.liftOnly?'':'none';
   q('sWeb').innerHTML=st.webIp?`<i class="dot ok"></i>${esc(st.webIp)}`:'<i class="dot"></i>chưa nối'}
  catch(e){q('sConn').innerHTML='<i class="dot bad"></i>Mất kết nối'}}
+// ---------- bản đồ trực tiếp ----------
+// Ảnh và vị trí lấy THẲNG từ robot, không qua ESP32, không cần đăng nhập:
+//   ảnh  http://<robot>:29876/resource/map/<…>/map.png     vị trí  ws://<robot>:29997/robot (tin ROBOT_GESTURE ~2 lần/giây)
+// ESP32 chỉ trả bản đồ đang dùng + thông số ghép toạ độ (/api/robot/maps). Ảnh kiểu ROS: origin = góc dưới trái, mét.
+const RSTATE=['','Rảnh','Đang làm','Đang về sạc','Tạm dừng','Tạm dừng','Rảnh','Đang làm','Điều khiển tay','Đang sạc','Dừng','Lỗi'];
+const mv={on:false,host:localStorage.a3rhost||'10.42.0.1',maps:null,cur:'',view:'',manual:false,m:null,img:null,imgOk:false,
+ pose:null,trail:[],rb:null,task:null,ws:null,hb:0,s:1,tx:0,ty:0,follow:true,pt:new Map(),click:null,loadAt:0,loading:false,err:''};
+let mvRaf=0;
+function mvInfo(t){q('mvInfo').textContent=t}
+function mvSetHost(h){h=h.trim();if(!h||h==mv.host)return;mv.host=localStorage.a3rhost=h;mvWs(false);mvWs(true);mv.m=null;mvUseMap()}
+function mvShow(on){if(on==mv.on)return;mv.on=on;if(!on){mvWs(false);return}
+ q('mvHost').value=mv.host;mvWs(true);mvSize();if(!cfg)loadCfg().then(mvDraw);if(!mv.maps||Date.now()-mv.loadAt>15000)mvLoad();else mvDraw()}
+async function mvLoad(quiet){if(mv.loading)return;mv.loading=true;if(!mv.maps)mvInfo('Đang đọc bản đồ từ robot…');
+ try{const r=await fetch('/api/robot/maps');if(!r.ok)throw new Error(await r.text());const d=await r.json();
+  if(mv.cur&&d.current!=mv.cur)mv.trail=[];mv.maps=d.maps;mv.cur=d.current;mv.err='';
+  if(!mv.manual||!mv.maps.some(m=>m.name==mv.view)){mv.view=mv.cur;mv.manual=false}
+  if(!mv.click)mvInfo('');mvSelFill();mvUseMap()}
+ catch(e){mv.err=e.message;if(!mv.click)mvInfo('');if(!quiet)toast('Không đọc được bản đồ: '+e.message,'bad');mvDraw()}
+ finally{mv.loading=false;mv.loadAt=Date.now();mvBar()}}
+function mvSelFill(){q('mvSel').innerHTML=(mv.maps||[]).map(m=>`<option value="${esc(m.name)}"${m.name==mv.view?' selected':''}>${esc(m.name)}${m.name==mv.cur?' (đang dùng)':''}</option>`).join('')}
+function mvPick(n){mv.view=n;mv.manual=n!=mv.cur;mv.click=null;mvInfo('');mvUseMap();mvBar()}
+function mvUseMap(){const m=(mv.maps||[]).find(x=>x.name==mv.view);q('mvName').textContent=m?m.name:'Bản đồ';
+ if(!m){mv.m=null;mv.imgOk=false;mvDraw();return}
+ const same=mv.m&&mv.m.img==m.img&&mv.img&&mv.img.src.includes(mv.host);mv.m=m;if(same){mvDraw();return}
+ mv.imgOk=false;const im=new Image();mv.img=im;
+ im.onload=()=>{if(mv.img!==im)return;mv.imgOk=true;mvFit()};
+ im.onerror=()=>{if(mv.img!==im)return;mvDraw();toast('Không tải được ảnh bản đồ từ '+mv.host+' – máy này đã bắt WiFi robot chưa?','bad')};
+ im.src=`http://${mv.host}:29876${m.img}`;mvDraw()}
+function mvState(){if(!mv.on||document.hidden||mv.loading)return;if(Date.now()-mv.loadAt>15000)mvLoad(true)} // gọi mỗi lần poll: đọc lại bản đồ đang dùng mỗi 15 s
+// --- WebSocket của robot ---
+function mvWs(on){if(!on){clearInterval(mv.hb);if(mv.ws){const w=mv.ws;mv.ws=null;w.onclose=null;try{w.close()}catch(e){}}mvBar();return}
+ if(mv.ws)return;let w;try{w=new WebSocket(`ws://${mv.host}:29997/robot`)}catch(e){return}mv.ws=w;
+ w.onopen=()=>{mvBar();w.send('{"type":"HEARTBEAT","msg":"PING"}')};
+ w.onmessage=e=>{let j;try{j=JSON.parse(e.data)}catch(x){return}mvMsg(j)};
+ w.onclose=()=>{if(mv.ws!==w)return;mv.ws=null;clearInterval(mv.hb);mvBar();if(mv.on)setTimeout(()=>{if(mv.on)mvWs(true)},3000)};
+ clearInterval(mv.hb);mv.hb=setInterval(()=>{if(w.readyState==1)w.send('{"type":"HEARTBEAT","msg":"PING"}')},3000)}
+function mvMsg(j){const c=j.content||{};
+ if(j.type=='ROBOT_GESTURE'&&c.position){const o=c.orientation||{},ox=o.x||0,oy=o.y||0,oz=o.z||0,ow=o.w==null?1:o.w;
+  const p={x:c.position.x,y:c.position.y,yaw:Math.atan2(2*(ow*oz+ox*oy),1-2*(oy*oy+oz*oz)),v:c.speed||0,t:Date.now()},l=mv.trail[mv.trail.length-1];
+  if(l&&Math.hypot(p.x-l.x,p.y-l.y)>3)mv.trail=[]; // nhảy xa = vừa định vị lại / đổi bản đồ
+  if(!l||Math.hypot(p.x-l.x,p.y-l.y)>.05){mv.trail.push(p);if(mv.trail.length>800)mv.trail.splice(0,200)}
+  mv.pose=p;if(mv.follow&&mvRobotHere())mvCenter(p);mvDraw();mvBar()}
+ else if(j.type=='ROBOT'){const was=mv.rb?mv.rb.localization:null;mv.rb=c;
+  if(was===false&&c.localization)setTimeout(()=>mvLoad(true),1500); // vừa định vị xong (thường sau khi đổi bản đồ)
+  mvBar();mvDraw()}
+ else if(j.type=='TASK_STATUS')mv.task=c}
+// --- vẽ ---
+const mvRobotHere=()=>mv.imgOk&&mv.view==mv.cur&&!!mv.pose;
+function mvW2S(x,y){const m=mv.m,H=mv.img.naturalHeight;return[((x-m.ox)/m.res)*mv.s+mv.tx,(H-(y-m.oy)/m.res)*mv.s+mv.ty]} // mét → điểm màn hình
+function mvS2W(sx,sy){const m=mv.m,H=mv.img.naturalHeight;return[((sx-mv.tx)/mv.s)*m.res+m.ox,(H-(sy-mv.ty)/mv.s)*m.res+m.oy]}
+function mvCenter(p){const w=q('mvW'),[sx,sy]=mvW2S(p.x,p.y);mv.tx+=w.clientWidth/2-sx;mv.ty+=w.clientHeight/2-sy}
+function mvFit(user){if(!mv.imgOk)return;const w=q('mvW'),W=mv.img.naturalWidth,H=mv.img.naturalHeight;
+ mv.s=Math.min(w.clientWidth/W,w.clientHeight/H)*.95;mv.tx=(w.clientWidth-W*mv.s)/2;mv.ty=(w.clientHeight-H*mv.s)/2;
+ if(user)mvFollow(false);else if(mv.follow&&mvRobotHere())mvCenter(mv.pose);mvDraw()}
+function mvFollow(on){mv.follow=on;q('mvFol').classList.toggle('on',on);if(on&&mvRobotHere()){mvCenter(mv.pose);mvDraw()}}
+function mvZoom(f,cx,cy){const s=Math.min(40,Math.max(.05,mv.s*f));f=s/mv.s;mv.tx=cx-(cx-mv.tx)*f;mv.ty=cy-(cy-mv.ty)*f;mv.s=s;
+ if(mv.follow&&mvRobotHere())mvCenter(mv.pose);mvDraw()}
+function mvSize(){const c=q('mv'),w=q('mvW'),r=devicePixelRatio||1;c.width=Math.round(w.clientWidth*r);c.height=Math.round(w.clientHeight*r);mvDraw()}
+function mvDraw(){if(!mvRaf)mvRaf=requestAnimationFrame(mvPaint)}
+function mvArrow(x,sx,sy,yaw,r,fill,line){const a=-yaw;x.save();x.translate(sx,sy);x.rotate(a);
+ x.beginPath();x.arc(0,0,r,0,7);x.fillStyle=fill;x.fill();x.lineWidth=2;x.strokeStyle=line;x.stroke();
+ x.beginPath();x.moveTo(r*1.9,0);x.lineTo(r*.55,-r*.7);x.lineTo(r*.55,r*.7);x.closePath();x.fillStyle=fill;x.fill();x.stroke();x.restore()}
+function mvPaint(){mvRaf=0;if(!mv.on)return;const c=q('mv'),x=c.getContext('2d'),r=devicePixelRatio||1,cs=getComputedStyle(document.documentElement),
+ col=n=>cs.getPropertyValue(n).trim(),W=c.width/r,H=c.height/r;
+ x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,W,H);x.font='600 12px system-ui,sans-serif';
+ if(!mv.imgOk){x.fillStyle=col('--mut');x.textAlign='center';x.font='14px system-ui,sans-serif';
+  x.fillText(mv.err?mv.err:mv.m?'Đang tải ảnh bản đồ…':mv.maps?'Chưa có bản đồ':'Đang đọc bản đồ…',W/2,H/2);return}
+ x.imageSmoothingEnabled=mv.s<1.5;if(document.documentElement.dataset.theme=='dark')x.filter='invert(1) hue-rotate(180deg) brightness(.8)';
+ x.drawImage(mv.img,mv.tx,mv.ty,mv.img.naturalWidth*mv.s,mv.img.naturalHeight*mv.s);x.filter='none';
+ const k=mv.s/mv.m.res; // số điểm màn hình / 1 mét
+ (cfg&&cfg.floors||[]).filter(f=>f.name==mv.m.name&&f.x!=null&&f.y!=null).forEach(f=>{const[sx,sy]=mvW2S(f.x,f.y),h=Math.max(9,.6*k);
+  x.save();x.translate(sx,sy);x.rotate(-(f.yaw||0)*Math.PI/180);x.strokeStyle=col('--lift')||'#d98a07';x.lineWidth=2;x.setLineDash([4,3]);
+  x.strokeRect(-h,-h,2*h,2*h);x.setLineDash([]);x.beginPath();x.moveTo(0,0);x.lineTo(h*1.4,0);x.stroke();x.restore();
+  x.fillStyle=col('--lift')||'#d98a07';x.textAlign='center';x.fillText('Cabin',sx,sy-h-6)});
+ if(mvRobotHere()){const t=mv.trail;if(t.length>1){x.beginPath();t.forEach((p,i)=>{const[sx,sy]=mvW2S(p.x,p.y);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});
+   x.strokeStyle=col('--acc');x.globalAlpha=.45;x.lineWidth=3;x.lineJoin='round';x.stroke();x.globalAlpha=1}
+  const p=mv.pose,[sx,sy]=mvW2S(p.x,p.y),old=Date.now()-p.t>5000,lost=old||(mv.rb&&mv.rb.localization===false);
+  mvArrow(x,sx,sy,p.yaw,Math.max(7,.3*k),lost?'#8792ad':col('--acc'),'#fff');
+  if(lost){x.fillStyle=col('--bad');x.textAlign='center';x.fillText(old?'mất tín hiệu':'chưa định vị',sx,sy-Math.max(7,.3*k)-8)}}
+ if(mv.click){const[sx,sy]=mvW2S(mv.click.x,mv.click.y);x.strokeStyle=col('--bad');x.lineWidth=2;x.beginPath();
+  x.moveTo(sx-7,sy);x.lineTo(sx+7,sy);x.moveTo(sx,sy-7);x.lineTo(sx,sy+7);x.stroke()}}
+function mvBar(){if(!mv.on)return;const ch=(t,k)=>`<span class="chip ${k||''}">${t}</span>`,b=[],rb=mv.rb,cs=rb&&rb.chassisStatus||{};
+ b.push(mv.ws&&mv.ws.readyState==1?ch('Trực tiếp','ok'):ch('Chưa nối được robot '+esc(mv.host),'bad'));
+ if(rb){b.push(rb.localization?ch('Đã định vị','ok'):ch('Chưa định vị','warn'));if(RSTATE[rb.robotState])b.push(ch(RSTATE[rb.robotState]));
+  if(cs.batteryPercent!=null)b.push(ch('Pin '+Math.round(cs.batteryPercent)+'%'+(cs.charging?' · đang sạc':''),cs.batteryPercent<20?'bad':''));
+  if(cs.emergencyStop||cs.emergencyStopManual)b.push(ch('NÚT DỪNG KHẨN đang bấm','bad'));
+  if(rb.haveTaskRunning&&mv.task)b.push(ch('Nhiệm vụ '+Math.round(mv.task.percentage||0)+'%','acc'))}
+ const p=mv.pose;if(p)b.push(ch(`x ${p.x.toFixed(2)} · y ${p.y.toFixed(2)} · ${Math.round(p.yaw*180/Math.PI)}°`+(p.v?` · ${p.v.toFixed(2)} m/s`:'')));
+ if(mv.maps&&mv.view!=mv.cur)b.push(ch('Đang xem bản đồ khác – robot đang ở '+esc(mv.cur||'?'),'warn'));
+ if(mv.err)b.push(ch('Bản đồ: '+esc(mv.err),'bad'));
+ q('mvBar').innerHTML=b.join('')}
+(()=>{const c=q('mv');let moved=0;
+ c.addEventListener('pointerdown',e=>{try{c.setPointerCapture(e.pointerId)}catch(x){}mv.pt.set(e.pointerId,[e.offsetX,e.offsetY]);if(mv.pt.size==1)moved=0});
+ c.addEventListener('pointermove',e=>{if(!mv.pt.has(e.pointerId))return;const p0=mv.pt.get(e.pointerId),p=[e.offsetX,e.offsetY];
+  if(mv.pt.size==1){const dx=p[0]-p0[0],dy=p[1]-p0[1];moved+=Math.abs(dx)+Math.abs(dy);if(moved>4){mv.tx+=dx;mv.ty+=dy;mvFollow(false)}}
+  else{const o=[...mv.pt].find(([id])=>id!=e.pointerId)[1],d0=Math.hypot(p0[0]-o[0],p0[1]-o[1]),d1=Math.hypot(p[0]-o[0],p[1]-o[1]);
+   moved=99;if(d0>0)mvZoom(d1/d0,(p[0]+o[0])/2,(p[1]+o[1])/2)}
+  mv.pt.set(e.pointerId,p);mvDraw()});
+ const up=e=>{if(!mv.pt.has(e.pointerId))return;mv.pt.delete(e.pointerId);
+  if(e.type=='pointerup'&&moved<=4&&!mv.pt.size&&mv.imgOk){const[wx,wy]=mvS2W(e.offsetX,e.offsetY);mv.click={x:wx,y:wy};mvInfo(`Điểm đã bấm: x ${wx.toFixed(2)} · y ${wy.toFixed(2)}`);mvDraw()}};
+ c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+ c.addEventListener('wheel',e=>{e.preventDefault();mvZoom(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY)},{passive:false});
+ c.addEventListener('dblclick',()=>mvFit(true));
+ new ResizeObserver(()=>{if(mv.on)mvSize()}).observe(q('mvW'));
+ document.addEventListener('visibilitychange',()=>{if(!mv.on)return;if(document.hidden)mvWs(false);else mvWs(true)})})();
 // ---------- cấu hình bản đồ / lộ trình ----------
 let cfg=null,cfgDirty=false;
 function cfgSetDirty(d){cfgDirty=d;q('cfgSave').classList.toggle('pri',d);q('cfgSave').innerHTML=ic('save')+(d?'Lưu thay đổi':'Lưu')}
