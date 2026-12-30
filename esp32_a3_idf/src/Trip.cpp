@@ -117,6 +117,7 @@ namespace
                 g_err[0] = 0;
                 g_door_zone = false;
                 g_jobseq = g_jobseq + 1;
+                robot.clearPlanCache(); // mỗi lần chạy tra lại từ đầu (bản đồ có thể vừa sửa)
                 g_active = true;
                 int64_t t0 = nowMs();
                 bool ok = false;

@@ -443,7 +443,12 @@ bool RobotApi::listPlans(const char *map_id)
 
 // Tìm planId theo tên plan trên 1 bản đồ (GET /map/plans?mapId=). Trả 1 = thấy, 0 = không có, <0 = lỗi API.
 int RobotApi::findPlanId(const char *map_id, const char *plan_name, char *plan_id, size_t n)
-{
+{   
+    for (int i = 0; i < plan_cache_n_; i++) {
+        if (!std::strcmp(plan_cache_[i].map, map_id) && !std::strcmp(plan_cache_[i].name, plan_name)) {
+            return std::snprintf(plan_id, n, "%s", plan_cache_[i].id), 1;
+        }
+    }
     char path[96];
     std::snprintf(path, sizeof(path), "/map/plans?mapId=%s", map_id);
     JsonDocument f = baseFilter();
@@ -464,8 +469,16 @@ int RobotApi::findPlanId(const char *map_id, const char *plan_name, char *plan_i
     }
     if (found > 1)
         logf("  ⚠ Có %d plan cùng tên '%s' → dùng plan đầu tiên", found, plan_name);
-    if (found)
+    if (found) {
+        if (plan_cache_n_ < 16) {
+            PlanCache &c = plan_cache_[plan_cache_n_++];
+            std::snprintf(c.map, sizeof(c.map), "%s", map_id);
+            std::snprintf(c.name, sizeof(c.name), "%s", plan_name);
+            std::snprintf(c.id, sizeof(c.id), "%s", plan_id);
+        }
         return 1;
+    }
+        
     logf("  Không thấy plan '%s'. Bản đồ này có:", plan_name);
     for (JsonObject p : d["data"].as<JsonArray>())
         logf("    - '%s'", (const char *)(p["planName"] | "?"));

@@ -69,7 +69,7 @@ namespace TripImpl
                 robot.quitNoReturn();
                 last_quit = nowMs();
             }
-            if (!returning && nowMs() - t0 > 6000)
+            if (!returning && nowMs() - t0 > CANCEL_RETURN_GRACE_MS)
                 return true; // không có chuyến về sạc nào
             sleepMs(ROBOT_POLL_MS);
         }
@@ -77,7 +77,8 @@ namespace TripImpl
     }
 
     // Chạy plan 1 lần, tới khi robot báo xong (4040 / muốn về sạc / hết chạy) và đã chặn về sạc
-    bool runPlanOnce(const char *plan_id, const char *name, bool allow_5006, int mode, int power, int timeout_s)
+    bool runPlanOnce(const char *plan_id, const char *name, bool allow_5006, int mode, int power, int timeout_s,
+                        float &ex, float &ey, int &end_r)
     {
         int data = 0;
         int code = robot.planIssued(plan_id, data, mode, power);
@@ -116,6 +117,9 @@ namespace TripImpl
             if (run == 1 && !was_running)
                 logf("  Robot đang chạy %s…", name);
             was_running = was_running || run == 1;
+            if (end_r == 2 && was_running) {
+                end_r = robot.planPoint(plan_id, false, ex, ey); // Đọc điểm cuối trong lúc robot đang đi
+            }
             int n = robot.newMessages(msgs, 20);
             for (int i = 0; i < n; i++)
             {
@@ -152,19 +156,17 @@ namespace TripImpl
     bool runPlan(const char *plan_id, const char *name, bool allow_5006, int mode, int power, int timeout_s)
     {
         float ex = 0, ey = 0;
-        bool check = false;
-        if (mode == TASK_MODE)
-        {
-            int r = robot.planPoint(plan_id, false, ex, ey);
-            check = r > 0;
-            if (r < 0)
-                logf("  ⚠ Không đọc được điểm cuối plan %s – không kiểm tra robot đã tới chưa", name);
-        }
+        int end_r = mode == TASK_MODE ? 2 : 0; // 2 = chưa đọc điểm cuối, 1 = có, 0 = không kiểm tra, <0 = lỗi
+
         for (int attempt = 0;; attempt++)
         {
-            if (!runPlanOnce(plan_id, name, allow_5006, mode, power, timeout_s))
+            if (!runPlanOnce(plan_id, name, allow_5006, mode, power, timeout_s, ex, ey, end_r))
                 return false;
-            if (!check)
+            if (end_r == 2) // plan xong trước khi kịp đọc
+                end_r = robot.planPoint(plan_id, false, ex, ey);
+            if (end_r < 0)
+                logf(" ⚠ Không đọc được điểm cuối plan %s – không kiểm tra robot đã tới chưa", name);
+            if (end_r <= 0) 
                 return true;
             float x, y, yaw;
             bool got = false;
@@ -393,12 +395,15 @@ namespace TripImpl
         return true;
     }
 
-    bool jobRunPlan(const char *name, int mode, int power, int timeout_s)
+    bool jobRunPlan(const char *name, int mode, int power, int timeout_s, const char *need_map)
     {
         setStep("Chạy plan '%s'", name);
         char map_id[40], map_name[64], plan_id[40];
         if (!robot.currentMap(map_id, sizeof(map_id), map_name, sizeof(map_name)))
             return fail("không đọc được bản đồ hiện tại");
+        if (need_map[0] && std::strcmp(map_name, need_map) != 0) {
+            return fail("robot đang ở bản đồ '%s', plan '%s' cần bản đồ  '%s'", map_name, name, need_map);
+        }
         int r = robot.findPlanId(map_id, name, plan_id, sizeof(plan_id));
         if (r <= 0)
             return fail("bản đồ '%s' %s plan '%s'", map_name, r == 0 ? "không có" : "không đọc được", name);

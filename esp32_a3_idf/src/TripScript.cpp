@@ -112,19 +112,11 @@ namespace TripImpl
         {
         case B_PLAN:
         {
-            if (b.m[0])
-            {
-                char cur[40], cur_name[64];
-                if (!robot.currentMap(cur, sizeof(cur), cur_name, sizeof(cur_name)))
-                    return fail("không đọc được bản đồ hiện tại");
-                if (std::strcmp(cur_name, b.m) != 0)
-                    return fail("robot đang ở bản đồ '%s', plan '%s' cần bản đồ '%s'", cur_name, b.a, b.m);
-            }
             g_door_zone = Lift::holdingDoor(); // đang giữ cửa → robot có thể đi qua cửa thang
             if (b.mode > 1 && g_door_zone)
                 return fail("không chạy plan DỌN '%s' khi đang giữ cửa thang – thêm khối Nhả thang trước", b.a);
             bool ok = jobRunPlan(b.a, b.mode ? b.mode : TASK_MODE, b.power ? b.power : CLEAN_INTENSITY,
-                                 b.to ? b.to : PLAN_TIMEOUT_S);
+                                 b.to ? b.to : PLAN_TIMEOUT_S, b.m);
             if (ok)
                 g_door_zone = false;
             return ok;

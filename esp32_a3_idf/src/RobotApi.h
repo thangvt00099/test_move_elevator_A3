@@ -69,6 +69,7 @@ public:
     // passive = true: không tự đăng nhập lại khi mất phiên (dùng cho việc nền, nhường web)
     int newMessages(RobotMsg *out, int max, bool passive = false);
     void markOldMessages(); // ghi nhớ log hiện có là "đã đọc"
+    void clearPlanCache() { plan_cache_n_ = 0; }
 
     static const char *codeText(int code);
 
@@ -86,6 +87,12 @@ private:
     static constexpr int SEEN_N = 48;
     char seen_[SEEN_N][40] = {};
     int seen_pos_ = 0;
+
+    struct PlanCache {
+        char map[40], name[48], id[40];
+    };
+    PlanCache plan_cache_[16];
+    int plan_cache_n_ = 0;
 };
 
 extern RobotApi robot;

@@ -62,7 +62,7 @@ namespace TripImpl
         return true;
     }
 
-    bool runTrip(const FloorCfg &src, const FloorCfg &dst)
+    bool runTrip(const FloorCfg &src, const FloorCfg &dst, bool checked)
     {
         logf("Chuyến '%s' (tầng %d) → '%s' (tầng %d)", src.name, src.lift_floor, dst.name, dst.lift_floor);
         robot.markOldMessages();
@@ -79,9 +79,7 @@ namespace TripImpl
                 return fail("bản đồ '%s' %s plan xoay '%s'", src.name, r == 0 ? "không có" : "không đọc được",
                             src.plan_turn);
         }
-        if (!onMap(a.map_id, src.name))
-            return false;
-        if (!precheck())
+        if (!checked && (!onMap(a.map_id, src.name) || !precheck()))
             return false;
 
         setStep("1. Gọi thang tới tầng %d", src.lift_floor);
@@ -178,21 +176,18 @@ namespace TripImpl
             if (k <= 0)
                 return fail("bản đồ '%s' %s plan '%s'", dst.name, k == 0 ? "không có" : "không đọc được", r.plan_after);
         }
-        if (!onMap(a.map_id, src.name))
+        if (!onMap(a.map_id, src.name) || !precheck())
             return false;
 
         if (r.plan_before[0])
         {
             setStep("R1. Robot tới cửa thang ('%s')", r.plan_before);
-            int run = robot.running();
-            if (run != 0)
-                return fail(run > 0 ? "robot đang chạy plan khác" : "không đọc được trạng thái robot");
             robot.markOldMessages();
             if (!runPlan(before_id, r.plan_before, true))
                 return false;
         }
 
-        if (!runTrip(src, dst))
+        if (!runTrip(src, dst, true))
             return false;
 
         if (r.plan_after[0])

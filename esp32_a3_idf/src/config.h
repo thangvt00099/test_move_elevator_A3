@@ -83,8 +83,10 @@
 #define CANCEL_RETURN_TIMEOUT_S 20
 #define SWITCH_MAP_TIMEOUT_S 15
 #define LOCALIZE_TIMEOUT_S 45
-#define SETTLE_BEFORE_LOCALIZE_S 3
-#define AFTER_LOCALIZE_WAIT_S 5
+
+#define CANCEL_RETURN_GRACE_MS 2000 // xong plan mà N ms chưa thấy robot lên lộ trình về sạc → coi như không về
+#define SETTLE_BEFORE_LOCALIZE_S 1  // trước: 3
+#define AFTER_LOCALIZE_WAIT_S 2     // trước: 5
 
 // ---------------- LoRa / thang máy ----------------
 #define LIFT_ID 1       // lift_id của module A trong cabin – HỎI LẠI bên thang máy

@@ -57,7 +57,8 @@ namespace TripImpl
     bool localize(const FloorCfg &f);
     const FloorCfg *floorByName(const char *map_name);
     bool jobSwitchMap(const char *name);
-    bool jobRunPlan(const char *name, int mode = TASK_MODE, int power = CLEAN_INTENSITY, int timeout_s = PLAN_TIMEOUT_S);
+    bool jobRunPlan(const char *name, int mode = TASK_MODE, int power = CLEAN_INTENSITY, int timeout_s = PLAN_TIMEOUT_S,
+                    const char *need_map = "");
     bool jobLocate(const Request &q);
 
     // ---- Thang (TripLift.cpp) ----
@@ -70,7 +71,7 @@ namespace TripImpl
     bool resolveFloor(const FloorCfg &f, FloorIds &ids, bool need_in, bool need_out);
     bool validPair(int src, int dst);
     bool liftFloorsSet(int src, int dst);
-    bool runTrip(const FloorCfg &src, const FloorCfg &dst);
+    bool runTrip(const FloorCfg &src, const FloorCfg &dst, bool checked = false);
     const RouteCfg *routeByName(const char *name);
     bool runRoute(const RouteCfg &r);
 
