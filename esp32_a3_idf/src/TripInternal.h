@@ -62,8 +62,8 @@ namespace TripImpl
 
     // ---- Thang (TripLift.cpp) ----
     bool liftCommand(int8_t param);
-    bool callLift(int floor);
-    bool jobLiftCall(int floor);
+    bool callLift(int floor, bool close_after_call = false); // gửi đóng cửa ngay sau lần gọi đầu được nhận; 
+    bool jobLiftCall(int floor, bool close_after_call = false);
     bool jobLiftFree();
 
     // ---- Chuyến và lộ trình (TripRun.cpp) ----

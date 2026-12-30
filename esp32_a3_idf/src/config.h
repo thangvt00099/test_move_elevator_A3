@@ -95,7 +95,7 @@
 #define LIFT_CALL_RETRY_S 5       // thang không nhận lệnh / báo lỗi → N giây sau gọi lại
 #define LIFT_LOST_S 10            // không nghe gói nào của thang quá N giây → coi là mất tín hiệu
 #define DOOR_HOLD_PERIOD_S 5      // đang giữ cửa: cứ N giây gửi lại lệnh mở cửa
-#define LIFT_CLOSE_BEFORE_CALL 1  // 1 = gửi lệnh đóng cửa trước khi gọi tầng đích
+#define LIFT_CLOSE_AFTER_CALL 1  // 1 = gửi lệnh đóng cửa ngay sau khi thang nhận lệnh gọi tầng đích
 
 // ---------------- Chân GPIO (theo tài liệu "1.6 Robot A3") ----------------
 #define PIN_LORA_NSS 14

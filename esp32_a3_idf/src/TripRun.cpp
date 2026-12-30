@@ -93,21 +93,19 @@ namespace TripImpl
         g_door_zone = true;
         if (!runPlan(a.plan_in, src.plan_in, true))
             return false;
-        if (src.plan_turn[0])
-        {
-            setStep("2b. Robot xoay mặt ra cửa ('%s')", src.plan_turn);
-            if (!runPlan(a.plan_turn, src.plan_turn, true))
-                return false;
-        }
         g_door_zone = false;
 
         setStep("3. Thang chở robot tới tầng %d", dst.lift_floor);
         Lift::holdDoor(false);
-        if (LIFT_CLOSE_BEFORE_CALL && Lift::command(LIFT_CMD_CLOSE) != LiftResult::OK)
-            logf("  ⚠ Thang không nhận lệnh đóng cửa – vẫn gọi tầng đích");
-        if (!callLift(dst.lift_floor))
+        if (!callLift(dst.lift_floor, LIFT_CLOSE_AFTER_CALL))
             return false;
         Lift::holdDoor(true);
+
+        if (src.plan_turn[0]) {
+            setStep("3b. Robot xoay mặt ra cửa ('%s') ở tầng %d", src.plan_turn, dst.lift_floor);
+            if (!runPlan(a.plan_turn, src.plan_turn, true))
+                return false;
+        }
 
         setStep("4. Đổi bản đồ '%s' và định vị", dst.name);
         int sw = switchMap(b.map_id);

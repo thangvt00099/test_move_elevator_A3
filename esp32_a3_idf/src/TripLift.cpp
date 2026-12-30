@@ -24,7 +24,7 @@ namespace TripImpl
     //  - thang không nhận lệnh (không phản hồi / từ chối) → gọi lại sau LIFT_CALL_RETRY_S;
     //  - thang báo lỗi (quá tải, camera thấy đầy, cửa không mở…) → gọi lại sau LIFT_CALL_RETRY_S;
     //  - đã nhận lệnh mà quá LIFT_RECALL_S chưa thấy mở cửa ở tầng đó → gọi lại.
-    bool callLift(int floor)
+    bool callLift(int floor, bool close_after_call)
     {
         char pb[24];
         const char *what = Lift::paramText(int8_t(floor), pb, sizeof(pb));
@@ -70,6 +70,14 @@ namespace TripImpl
                     if (calls == 1)
                         logf("  ✔ Thang nhận lệnh gọi, chờ tới tầng %d mở cửa (gọi lại mỗi %d s nếu chưa tới, tối đa %d s)",
                              floor, LIFT_RECALL_S, LIFT_ARRIVE_TIMEOUT_S);
+
+                    if (close_after_call) {
+                        close_after_call = false; //chỉ đóng 1 lần
+                        if (Lift::command(LIFT_CMD_CLOSE) == LiftResult::OK)
+                            logf("  ✔ Đã gửi đóng cửa ngay sau lệnh gọi");
+                        else
+                            logf("  ⚠ Thang không nhận lệnh đóng cửa – thang sẽ tự đóng");
+                    }
                     next_call = nowMs() + LIFT_RECALL_S * 1000LL;
                     std::snprintf(last, sizeof(last), "chưa thấy thang ở tầng %d mở cửa", floor);
                 }
@@ -87,7 +95,7 @@ namespace TripImpl
     }
 
     // ---------------- Thử thang từng bước (không đụng robot) ----------------
-    bool jobLiftCall(int floor)
+    bool jobLiftCall(int floor, bool close_after_call)
     {
         setStep("Gọi thang tới tầng %d", floor);
         if (!Lift::radioOk())
@@ -97,7 +105,7 @@ namespace TripImpl
             logf("  ✔ Thang trả lời ping");
         else
             logf("  ⚠ Thang không trả lời ping (%s) – vẫn gọi, gọi lại nếu chưa được", Lift::resultText(pr));
-        if (!callLift(floor))
+        if (!callLift(floor, close_after_call))
             return false;
         Lift::holdDoor(true);
         logf("✔ Thang ĐANG GIỮ CỬA ở tầng %d (gửi mở cửa mỗi %d s). Gõ 'nhathang' để nhả.", floor, DOOR_HOLD_PERIOD_S);
