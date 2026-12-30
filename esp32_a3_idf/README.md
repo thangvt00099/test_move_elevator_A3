@@ -19,7 +19,12 @@ Logic chuyến đi lấy từ `test_elevator.py` (đã chạy thật). API robot
 | `src/Net.cpp` | Ethernet DP83848 (RMII, MDC IO5, MDIO IO18, clock IO0/IO17) hoặc WiFi phát của robot |
 | `src/RobotApi.cpp` | Đăng nhập/token, GET/POST/PUT, đọc log robot, `planIssued`, `quit`, đổi bản đồ, `initPoint` |
 | `src/Lift.cpp` | Driver SX1278 + giao thức module A: gói 8 byte, sid, gửi lại 3 lần, trạng thái/lỗi thang, giữ cửa |
-| `src/Trip.cpp` | Máy trạng thái 1 chuyến, xử lý lỗi |
+| `src/Trip.cpp` | Task điều phối: nhận lệnh, xử lý lỗi |
+| `src/TripRun.cpp` | Chuyến thang máy và lộ trình đầy đủ |
+| `src/TripRobot.cpp` | Chạy plan, chặn về sạc, đổi bản đồ, định vị |
+| `src/TripLift.cpp` | Gọi thang, giữ / nhả thang |
+| `src/TripScript.cpp` | Chạy kịch bản ghép khối |
+| `src/RobotPose.cpp` | Đọc vị trí robot qua WebSocket |
 | `src/Console.cpp` | Lệnh gõ qua Serial Monitor (và hàng đợi lệnh chung cho web) |
 | `src/Web.cpp` | WiFi phát `A3-ESP32` + web điều khiển http://192.168.4.1 |
 | `src/Scripts.cpp` | Kịch bản ghép khối: lưu NVS, kiểm tra, phân tích khối |

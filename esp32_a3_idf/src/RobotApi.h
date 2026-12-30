@@ -3,6 +3,7 @@
 // Mọi hàm đều an toàn khi gọi từ nhiều task (có khoá bên trong).
 #include <ArduinoJson.h>
 
+#include <cmath>
 #include <cstddef>
 
 #include "config.h" // TASK_MODE, CLEAN_INTENSITY (mặc định của planIssued)
@@ -19,6 +20,13 @@ struct RobotMsg
 constexpr int API_NET_ERR = -1;  // không gửi được / không nhận được phản hồi
 constexpr int API_JSON_ERR = -2; // phản hồi không phải JSON
 constexpr int API_TOO_BIG = -3;  // phản hồi lớn hơn bộ đệm
+
+inline float yawDeg(JsonVariantConst q) // quaternion {x, y, z, w} → hướng (độ)
+{
+    float qx = q["x"] | 0.0f, qy = q["y"] | 0.0f;
+    float qz = q["z"] | 0.0f, qw = q["w"] | 1.0f;
+    return std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz)) * 180.0f / float(M_PI);
+}
 
 class RobotApi
 {
