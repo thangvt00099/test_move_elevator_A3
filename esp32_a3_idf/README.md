@@ -24,7 +24,7 @@ Logic chuyến đi lấy từ `test_elevator.py` (đã chạy thật). API robot
 | `src/Web.cpp` | WiFi phát `A3-ESP32` + web điều khiển http://192.168.4.1 |
 | `src/Scripts.cpp` | Kịch bản ghép khối: lưu NVS, kiểm tra, phân tích khối |
 | `src/WebUi.h` | Giao diện web (1 trang: Tổng quan, Lộ trình, Thang máy, Robot, Log) |
-| `src/Log.cpp` | Log Serial + bộ đệm 120 dòng cho web |
+| `src/Log.cpp` | Log Serial + bộ đệm 60 dòng cho web |
 
 ## Luồng 1 chuyến (`trip <src> <dst>`)
 
@@ -39,7 +39,8 @@ Logic chuyến đi lấy từ `test_elevator.py` (đã chạy thật). API robot
 | 6 | thôi giữ, đóng cửa | |
 
 Lỗi ở bất kỳ bước nào:
-- Lỗi gồm: thang TIMEOUT hoặc từ chối, SE3-01/02/03, AE1-01, AE3-04/05/06, mất tín hiệu thang > 10 s, robot 6001/3003/5020, hết giờ.
+- Đang gọi thang (bước 1, 3) mà thang không phản hồi, từ chối, báo lỗi (SE3-…, AE…) hoặc mất tín hiệu: ESP32 **gọi lại**, quá `LIFT_ARRIVE_TIMEOUT_S` (180 s) mà thang chưa tới và mở cửa mới tính là lỗi.
+- Lỗi dừng chuyến gồm: hết giờ gọi thang, ping thang không được ở bước 0, robot 6001/3003/5020, plan quá giờ, đổi bản đồ / định vị thất bại.
 - ESP32 gửi `quit(autoReturn=false)` để dừng robot.
 - Nếu lỗi xảy ra **lúc robot đang đi qua cửa** (bước 2 hoặc 5), ESP32 **vẫn giữ cửa mở**. Người vận hành kiểm tra robot rồi gõ `release`.
 
@@ -68,7 +69,7 @@ Trong `src/config.h`:
 
    **Nên lắp R2.** Lắp R1 (ESP32 tự phát xung 50 MHz) thì Ethernet không ổn định khi bật WiFi cùng lúc (errata ESP32). Sau này WiFi còn dùng để nối Router.
 
-Vị trí định vị trong cabin (`x`, `y`, `yaw`) đã điền sẵn theo `test_elevator.py`.
+Bảng mặc định hiện có `12A` (tầng thang 13) và `Tang 14` (tầng thang 14, **chưa thử** – kiểm tra số tầng bên thang); toạ độ cabin đọc từ robot ngày 28/12/2026.
 
 ## Nạp và xem log
 
@@ -172,7 +173,7 @@ Serial: `kichban` (danh sách), `kichban <tên>`, `tungkhoi <tên>`, `tiep`.
 
 ### Hai chiều qua tầng 13 (mỗi bản đồ chỉ có 1 điểm mốc)
 
-Tầng 13 dùng hai bản đồ: `12A_CHARGE` (có trạm sạc) chỉ để **vào** thang, `12A` chỉ để **ra** thang. Trong `FLOORS[]` ô `""` nghĩa là bản đồ đó không dùng cho bước này; `floors` bỏ qua, `trip` / `route` báo rõ nếu chọn sai chiều.
+Tầng 13 dùng hai bản đồ: `12A_CHARGE` (có trạm sạc) chỉ để **vào** thang, `12A` chỉ để **ra** thang. Ví dụ này dùng bảng bản đồ khai báo trên web (không phải bảng mặc định trong `config.h`). Trong bảng, ô `""` nghĩa là bản đồ đó không dùng cho bước này; `floors` bỏ qua, `trip` / `route` báo rõ nếu chọn sai chiều.
 
 **Đi xuống 13 → 1** (kịch bản ghép khối):
 
@@ -194,21 +195,22 @@ Tầng 13 dùng hai bản đồ: `12A_CHARGE` (có trạm sạc) chỉ để **v
 6. Chạy plan `GO_HOME` trên `12A` (tới gần trạm sạc)
 7. Đổi bản đồ `12A_CHARGE` (robot tự định vị theo trạm sạc; nếu không được thì thêm khối "Định vị x y hướng" tại chỗ `GO_HOME` dừng)
 
-`route A10_12A` làm được bước 1–6; bước 7 cần kịch bản ghép khối.
+Một lộ trình `route` làm được bước 1–6; bước 7 cần kịch bản ghép khối.
 
 ### Lộ trình đầy đủ (`route`)
 
-Một lệnh chạy cả quy trình: **plan tới cửa thang → đi thang (như `trip`) → plan ở tầng đích**. Khai báo trong bảng `ROUTES[]` của `config.h`:
+Một lệnh chạy cả quy trình: **plan tới cửa thang → đi thang (như `trip`) → plan ở tầng đích**. Khai báo trên web (mục ⚙ Cấu hình); bảng mặc định là `DEFAULT_ROUTES[]` trong `config.h`:
 
 ```cpp
-inline constexpr RouteCfg ROUTES[] = {
+inline constexpr RouteCfg DEFAULT_ROUTES[] = {
     // tên        src  plan_before   dst  plan_after
-    {"12A_A10",   0,   "PLAN_WAIT",  1,   ""},
-    {"A10_12A",   1,   "",           2,   "GO_HOME"},
+    {"12A_14",    0,   "PLAN_WAIT",  1,   "PLAN_1"},
+    {"14_12A_P1", 1,   "PLAN_WAIT",  0,   "PLAN_1"},
+    {"14_12A_P2", 1,   "PLAN_WAIT",  0,   "PLAN_2"},
 };
 ```
 
-- `src`, `dst`: chỉ số tầng trong `FLOORS[]` (0 = dòng đầu).
+- `src`, `dst`: chỉ số tầng trong bảng bản đồ (0 = dòng đầu).
 - `plan_before`: plan trên bản đồ `src`, đưa robot từ chỗ đang đứng tới trước cửa thang. `""` = bỏ qua, robot phải đứng sẵn trước cửa thang.
 - `plan_after`: plan trên bản đồ `dst`, chạy sau khi ra khỏi thang. `""` = bỏ qua, robot dừng ngay ngoài cửa thang.
 - Robot phải đang ở bản đồ `src`, nếu không lệnh dừng và báo cần `switch`.
@@ -216,7 +218,7 @@ inline constexpr RouteCfg ROUTES[] = {
 | Lệnh | Làm gì |
 |---|---|
 | `routes` | In danh sách lộ trình |
-| `route 12A_A10` | Chạy lộ trình. Kết thúc in `✔ LỘ TRÌNH '12A_A10' XONG`. Gõ `stop` để dừng |
+| `route 12A_14` | Chạy lộ trình. Kết thúc in `✔ LỘ TRÌNH '12A_14' XONG`. Gõ `stop` để dừng |
 
 ### Thử thang từng bước
 
@@ -276,7 +278,7 @@ Robot chỉ có tài khoản `admin` và chỉ giữ **một phiên**. Bên nào
 
 ## Ghi chú
 
-- Đã biên dịch thành công cả hai chế độ WiFi và Ethernet (ESP-IDF 6.1.1, `pio run`). **Chưa chạy thử trên board.**
+- Build bằng `pio run`. Đã chạy thử trên board.
 - **Driver SX1278 viết lại theo tài liệu**, không dùng code `module_caller` vì máy này không có. Nếu `ping` không có phản hồi, đối chiếu thanh ghi với `module_caller`.
 - **DP83848 dùng driver PHY chung (IEEE 802.3)** của ESP-IDF 6, tự dò địa chỉ PHY.
 - **Tần số FreeRTOS** đặt 1000 Hz. **Bảng phân vùng OTA** giữ như cũ.

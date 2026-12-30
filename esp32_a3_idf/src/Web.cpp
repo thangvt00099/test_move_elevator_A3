@@ -3,7 +3,6 @@
 
 #include "Web.h"
 
-#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -323,27 +322,15 @@ namespace
         r = robot.findPlanId(map_id, plan, plan_id, sizeof(plan_id));
         if (r <= 0)
             return sendErr(req, r == 0 ? "Bản đồ này không có plan đó" : "Không đọc được danh sách plan");
-        char path[96];
-        std::snprintf(path, sizeof(path), "/map/planDetail?planId=%s", plan_id);
-        JsonDocument f = RobotApi::baseFilter();
-        JsonObject pt = f["data"]["points"].add<JsonObject>();
-        pt["position"]["x"] = true;
-        pt["position"]["y"] = true;
-        pt["orientation"] = true;
-        JsonDocument res;
-        if (robot.get(path, res, &f) != 200)
+        float x = 0, y = 0, yaw = 0;
+        int points = robot.planPoint(plan_id, first, x, y, &yaw);
+        if (points < 0)
             return sendErr(req, "Không đọc được chi tiết plan");
-        JsonArrayConst pts = res["data"]["points"].as<JsonArrayConst>();
-        if (pts.size() == 0)
+        if (points == 0)
             return sendErr(req, "Plan không có điểm nào");
-        JsonObjectConst p = pts[first ? 0 : pts.size() - 1];
-        float qx = p["orientation"]["x"] | 0.0f, qy = p["orientation"]["y"] | 0.0f;
-        float qz = p["orientation"]["z"] | 0.0f, qw = p["orientation"]["w"] | 1.0f;
-        float yaw = std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz)) * 180.0f / float(M_PI);
         char out[128];
-        int n = std::snprintf(out, sizeof(out), "{\"x\":%.3f,\"y\":%.3f,\"yaw\":%.1f,\"points\":%u}",
-                              double(p["position"]["x"] | 0.0f), double(p["position"]["y"] | 0.0f), double(yaw),
-                              unsigned(pts.size()));
+        int n = std::snprintf(out, sizeof(out), "{\"x\":%.3f,\"y\":%.3f,\"yaw\":%.1f,\"points\":%d}",
+                              double(x), double(y), double(yaw), points);
         return sendJson(req, out, n);
     }
 

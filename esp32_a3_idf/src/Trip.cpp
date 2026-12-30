@@ -3,7 +3,6 @@
 
 #include "Trip.h"
 
-#include <cctype>
 #include <cstdarg>
 #include <cmath>
 #include <cstdio>
@@ -17,6 +16,7 @@
 #include "Net.h"
 #include "RobotApi.h"
 #include "Scripts.h"
+#include "Text.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -103,10 +103,7 @@ namespace
     bool isReturnMsg(const RobotMsg &m)
     {
         char t[96];
-        size_t i = 0;
-        for (; m.text[i] && i + 1 < sizeof(t); i++)
-            t[i] = char(std::tolower(static_cast<unsigned char>(m.text[i])));
-        t[i] = 0;
+        lowerCopy(t, sizeof(t), m.text);
         if (m.code == 5004 || m.code == 5020 || std::strstr(t, "cancel") || std::strstr(t, "fail"))
             return false;
         return m.code == 5001 || m.code == 5012 || std::strncmp(t, "return", 6) == 0 || std::strstr(t, "start to return");
@@ -247,8 +244,8 @@ namespace
         bool check = false;
         if (mode == TASK_MODE)
         {
-            int r = robot.planEnd(plan_id, ex, ey);
-            check = r == 1;
+            int r = robot.planPoint(plan_id, false, ex, ey);
+            check = r > 0;
             if (r < 0)
                 logf("  ⚠ Không đọc được điểm cuối plan %s – không kiểm tra robot đã tới chưa", name);
         }
@@ -316,10 +313,7 @@ namespace
         if (code != 200)
         {
             char low[96];
-            size_t i = 0;
-            for (; msg[i] && i + 1 < sizeof(low); i++)
-                low[i] = char(std::tolower(static_cast<unsigned char>(msg[i])));
-            low[i] = 0;
+            lowerCopy(low, sizeof(low), msg);
             if (std::strstr(low, "return"))
             {
                 logf("  Robot đang trên đường về sạc → hủy rồi đổi bản đồ lại");
@@ -691,6 +685,21 @@ namespace
         if (Lift::command(LIFT_CMD_CLOSE) != LiftResult::OK)
             logf("  ⚠ Thang không nhận lệnh đóng cửa");
         return true;
+    }
+
+    // ---------------- Kiểm tra cặp tầng đi / đến ----------------
+    bool validPair(int src, int dst)
+    {
+        return src >= 0 && dst >= 0 && src < Floors::count() && dst < Floors::count() && src != dst;
+    }
+
+    bool liftFloorsSet(int src, int dst)
+    {
+        const FloorCfg &a = Floors::list[src], &b = Floors::list[dst];
+        if (a.lift_floor != FLOOR_UNSET && b.lift_floor != FLOOR_UNSET)
+            return true;
+        logf("Chưa điền tầng thang cho '%s' / '%s' trong Cấu hình", a.name, b.name);
+        return false;
     }
 
     // ---------------- Lộ trình đầy đủ ----------------
@@ -1141,16 +1150,13 @@ namespace Trip
             logf("Đang chạy chuyến khác (%s) – gõ 'stop' trước", g_step);
             return false;
         }
-        if (src < 0 || dst < 0 || src >= Floors::count() || dst >= Floors::count() || src == dst)
+        if (!validPair(src, dst))
         {
             logf("Chỉ số tầng không hợp lệ (0..%d, khác nhau)", Floors::count() - 1);
             return false;
         }
-        if (Floors::list[src].lift_floor == FLOOR_UNSET || Floors::list[dst].lift_floor == FLOOR_UNSET)
-        {
-            logf("Chưa điền tầng thang cho '%s' / '%s' trong Cấu hình", Floors::list[src].name, Floors::list[dst].name);
+        if (!liftFloorsSet(src, dst))
             return false;
-        }
         if (!Floors::list[src].plan_in[0] || !Floors::list[dst].plan_out[0])
         {
             logf("Bản đồ '%s' không dùng để vào thang hoặc '%s' không dùng để ra thang (plan_in / plan_out trống "
@@ -1213,16 +1219,13 @@ namespace Trip
             logf("Không có lộ trình '%s' – gõ 'routes' để xem danh sách", name);
             return false;
         }
-        if (r->src < 0 || r->dst < 0 || r->src >= Floors::count() || r->dst >= Floors::count() || r->src == r->dst)
+        if (!validPair(r->src, r->dst))
         {
             logf("Lộ trình '%s': src/dst sai trong Cấu hình (0..%d, khác nhau)", name, Floors::count() - 1);
             return false;
         }
-        if (Floors::list[r->src].lift_floor == FLOOR_UNSET || Floors::list[r->dst].lift_floor == FLOOR_UNSET)
-        {
-            logf("Chưa điền tầng thang cho '%s' / '%s' trong Cấu hình", Floors::list[r->src].name, Floors::list[r->dst].name);
+        if (!liftFloorsSet(r->src, r->dst))
             return false;
-        }
         if (!Floors::list[r->src].plan_in[0] || !Floors::list[r->dst].plan_out[0])
         {
             logf("Lộ trình '%s': '%s' không có plan vào thang hoặc '%s' không có plan ra thang trong Cấu hình", name,

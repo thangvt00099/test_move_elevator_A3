@@ -1,6 +1,5 @@
 #include "RobotApi.h"
 
-#include <cctype>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -10,8 +9,8 @@
 #include "config.h"
 #include "Log.h"
 #include "Mode.h"
+#include "Text.h"
 #include "esp_http_client.h"
-#include "esp_timer.h"
 #include "lwip/sockets.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -111,12 +110,9 @@ namespace
         if (code == 503 || code == 504 || code == 505)
             return true;
         const char *msg = doc["message"] | "";
-        char up[64];
-        size_t i = 0;
-        for (; msg[i] && i + 1 < sizeof(up); i++)
-            up[i] = char(std::toupper(static_cast<unsigned char>(msg[i])));
-        up[i] = 0;
-        return std::strstr(up, "TOKEN") != nullptr;
+        char low[64];
+        lowerCopy(low, sizeof(low), msg);
+        return std::strstr(low, "token") != nullptr;
     }
 
     const char *methodName(int m)
@@ -124,9 +120,24 @@ namespace
         return m == HTTP_METHOD_POST ? "POST" : m == HTTP_METHOD_PUT ? "PUT"
                                                                      : "GET";
     }
-} // namespace
 
-void RobotApi::begin() {}
+    // Khoá nhận diện 1 dòng log robot: messageId, không có thì thời điểm + mã
+    void messageKey(JsonObject m, char *key, size_t n)
+    {
+        const char *id = m["messageId"] | "";
+        if (id[0])
+            std::snprintf(key, n, "%s", id);
+        else
+            std::snprintf(key, n, "%s|%d", (const char *)(m["occurTime"] | ""), int(m["code"] | 0));
+    }
+
+    float yawDeg(JsonVariantConst q) // quaternion {x, y, z, w} → hướng (độ)
+    {
+        float qx = q["x"] | 0.0f, qy = q["y"] | 0.0f;
+        float qz = q["z"] | 0.0f, qw = q["w"] | 1.0f;
+        return std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz)) * 180.0f / float(M_PI);
+    }
+} // namespace
 
 JsonDocument RobotApi::baseFilter()
 {
@@ -137,10 +148,6 @@ JsonDocument RobotApi::baseFilter()
     return f;
 }
 
-// Gửi 1 request, phản hồi nằm trong g_buf (kết thúc bằng 0). Trả độ dài, hoặc mã lỗi âm.
-// retry_all = true (GET): thử lại với mọi lỗi mạng.
-// retry_all = false (POST/PUT): chỉ thử lại khi KHÔNG kết nối được – request chắc chắn chưa tới robot,
-// tránh gửi trùng lệnh như planIssued.
 void RobotApi::cancel(bool on) { g_cancel = on; }
 
 void RobotApi::markQuickTask()
@@ -157,6 +164,10 @@ void RobotApi::markQuickTask()
         }
 }
 
+// Gửi 1 request, phản hồi nằm trong g_buf (kết thúc bằng 0). Trả độ dài, hoặc mã lỗi âm.
+// retry_all = true (GET): thử lại với mọi lỗi mạng.
+// retry_all = false (POST/PUT): chỉ thử lại khi KHÔNG kết nối được – request chắc chắn chưa tới robot,
+// tránh gửi trùng lệnh như planIssued.
 int RobotApi::perform(int method, const char *path, const char *body, bool retry_all, bool once)
 {
     if (Mode::liftOnly())
@@ -596,11 +607,7 @@ int RobotApi::newMessages(RobotMsg *out, int max, bool passive)
     {
         JsonObject m = list[i];
         char key[40];
-        const char *id = m["messageId"] | "";
-        if (id[0])
-            std::snprintf(key, sizeof(key), "%s", id);
-        else
-            std::snprintf(key, sizeof(key), "%s|%d", (const char *)(m["occurTime"] | ""), int(m["code"] | 0));
+        messageKey(m, key, sizeof(key));
         if (isSeen(key))
             continue;
         markSeen(key);
@@ -632,11 +639,7 @@ void RobotApi::markOldMessages()
     for (JsonObject m : d["data"]["list"].as<JsonArray>())
     {
         char key[40];
-        const char *id = m["messageId"] | "";
-        if (id[0])
-            std::snprintf(key, sizeof(key), "%s", id);
-        else
-            std::snprintf(key, sizeof(key), "%s|%d", (const char *)(m["occurTime"] | ""), int(m["code"] | 0));
+        messageKey(m, key, sizeof(key));
         markSeen(key);
     }
 }
@@ -682,7 +685,7 @@ const char *RobotApi::codeText(int c)
     }
 }
 
-int RobotApi::planEnd(const char *plan_id, float &x, float &y)
+int RobotApi::planPoint(const char *plan_id, bool first, float &x, float &y, float *yaw_deg)
 {
     char path[96];
     std::snprintf(path, sizeof(path), "/map/planDetail?planId=%s", plan_id);
@@ -690,30 +693,32 @@ int RobotApi::planEnd(const char *plan_id, float &x, float &y)
     JsonObject pt = f["data"]["points"].add<JsonObject>();
     pt["position"]["x"] = true;
     pt["position"]["y"] = true;
+    if (yaw_deg)
+        pt["orientation"] = true;
     JsonDocument d;
     if (get(path, d, &f) != 200)
         return -1;
     JsonArray pts = d["data"]["points"].as<JsonArray>();
     if (pts.size() == 0)
         return 0;
-    JsonObject p = pts[pts.size() - 1];
+    JsonObject p = pts[first ? 0 : pts.size() - 1];
     x = p["position"]["x"] | 0.0f;
     y = p["position"]["y"] | 0.0f;
-    return 1;
+    if (yaw_deg)
+        *yaw_deg = yawDeg(p["orientation"]);
+    return int(pts.size());
 }
 
 // ---------------- Vị trí robot qua WebSocket (client tối giản) ----------------
 namespace
 {
-    int64_t msNow() { return esp_timer_get_time() / 1000; }
-
     // Đọc đủ n byte (dst = nullptr: đọc bỏ). false khi lỗi / đóng / hết hạn.
     bool wsRead(int s, char *dst, size_t n, int64_t deadline)
     {
         char skip[128];
         while (n > 0)
         {
-            if (msNow() > deadline)
+            if (nowMs() > deadline)
                 return false;
             size_t want = dst ? n : (n < sizeof(skip) ? n : sizeof(skip));
             int r = recv(s, dst ? dst : skip, want, 0);
@@ -737,7 +742,7 @@ bool RobotApi::pose(float &x, float &y, float &yaw_deg, int timeout_ms)
 {
     if (Mode::liftOnly())
         return false;
-    const int64_t deadline = msNow() + timeout_ms;
+    const int64_t deadline = nowMs() + timeout_ms;
     int s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0)
         return false;
@@ -760,7 +765,7 @@ bool RobotApi::pose(float &x, float &y, float &yaw_deg, int timeout_ms)
     fd_set wf;
     FD_ZERO(&wf);
     FD_SET(s, &wf);
-    int64_t left = deadline - msNow();
+    int64_t left = deadline - nowMs();
     timeval tv{time_t(left / 1000), suseconds_t((left % 1000) * 1000)};
     if (left <= 0 || select(s + 1, nullptr, &wf, nullptr, &tv) != 1)
         return false;
@@ -845,9 +850,7 @@ bool RobotApi::pose(float &x, float &y, float &yaw_deg, int timeout_ms)
             continue;
         x = c["position"]["x"] | 0.0f;
         y = c["position"]["y"] | 0.0f;
-        float qx = c["orientation"]["x"] | 0.0f, qy = c["orientation"]["y"] | 0.0f;
-        float qz = c["orientation"]["z"] | 0.0f, qw = c["orientation"]["w"] | 1.0f;
-        yaw_deg = std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz)) * 180.0f / float(M_PI);
+        yaw_deg = yawDeg(c["orientation"]);
         return true;
     }
 }
