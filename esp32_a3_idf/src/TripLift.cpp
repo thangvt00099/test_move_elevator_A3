@@ -73,6 +73,7 @@ namespace TripImpl
 
                     if (close_after_call) {
                         close_after_call = false; //chỉ đóng 1 lần
+                        Lift::holdDoor(false); // thang nhận lệnh gọi -> thôi giữ cửa
                         if (Lift::command(LIFT_CMD_CLOSE) == LiftResult::OK)
                             logf("  ✔ Đã gửi đóng cửa ngay sau lệnh gọi");
                         else
@@ -100,11 +101,13 @@ namespace TripImpl
         setStep("Gọi thang tới tầng %d", floor);
         if (!Lift::radioOk())
             return fail("LoRa chưa sẵn sàng");
-        LiftResult pr = Lift::command(LIFT_CMD_PING);
-        if (pr == LiftResult::OK)
-            logf("  ✔ Thang trả lời ping");
-        else
-            logf("  ⚠ Thang không trả lời ping (%s) – vẫn gọi, gọi lại nếu chưa được", Lift::resultText(pr));
+        if (!close_after_call) {
+            LiftResult pr = Lift::command(LIFT_CMD_PING);
+            if (pr == LiftResult::OK)
+                logf("  ✔ Thang trả lời ping");
+            else
+                logf("  ⚠ Thang không trả lời ping (%s) – vẫn gọi, gọi lại nếu chưa được", Lift::resultText(pr));
+        }
         if (!callLift(floor, close_after_call))
             return false;
         Lift::holdDoor(true);

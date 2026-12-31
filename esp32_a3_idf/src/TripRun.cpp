@@ -94,7 +94,9 @@ namespace TripImpl
         g_door_zone = false;
 
         setStep("3. Thang chở robot tới tầng %d", dst.lift_floor);
-        Lift::holdDoor(false);
+        if (!LIFT_CLOSE_AFTER_CALL) {
+            Lift::holdDoor(false);
+        }
         if (!callLift(dst.lift_floor, LIFT_CLOSE_AFTER_CALL))
             return false;
         Lift::holdDoor(true);

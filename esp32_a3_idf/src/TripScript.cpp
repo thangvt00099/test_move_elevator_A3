@@ -143,11 +143,13 @@ namespace TripImpl
         case B_CALL:
         {
             bool was_holding = Lift::holdingDoor(); // đang giữ cửa = robot vừa vào cabin
-            if (was_holding) {
-                logf("  Đang giữ cửa → thôi giữ, gọi tầng mới rồi đóng cửa");
+            bool close = was_holding && LIFT_CLOSE_AFTER_CALL;
+            if (close) {
+                logf("  Đang giữ cửa → gọi tầng mới (vẫn giữ cửa), thang nhận lệnh rồi mới thôi giữ + đóng cửa");
+            } else if (was_holding) {
                 Lift::holdDoor(false);
             }
-            return jobLiftCall(b.n, was_holding && LIFT_CLOSE_AFTER_CALL);
+            return jobLiftCall(b.n, close);
         }
         case B_FREE:
             return jobLiftFree();
