@@ -336,7 +336,15 @@ namespace
                           unsigned(p[6] & 0x0F), unsigned(p[7]));
             e.at_ms = now;
             g_err_pos = (g_err_pos + 1) % ERR_N;
-            logf("  Thang %d báo %s: %s", LIFT_ID, e.code, Lift::errorText(e.code));
+            // Cùng 1 lỗi chỉ ghi log 1 lần/phút (vd SE3-04 lặp mỗi 10 s làm trôi hết log chuyến đi)
+            static char last_code[sizeof(e.code)] = "";
+            static int64_t last_log = 0;
+            if (std::strcmp(last_code, e.code) != 0 || now - last_log > 60000)
+            {
+                logf("  Thang %d báo %s: %s", LIFT_ID, e.code, Lift::errorText(e.code));
+                std::snprintf(last_code, sizeof(last_code), "%s", e.code);
+                last_log = now;
+            }
         }
         else if (g_act.on && hdr == g_act.sid)
         { // phản hồi: header = sid của yêu cầu

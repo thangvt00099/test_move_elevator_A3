@@ -2,6 +2,7 @@
 #include "TripInternal.h"
 
 #include <cstdio>
+#include <cstring>
 
 #include "config.h"
 #include "Lift.h"
@@ -9,6 +10,18 @@
 
 namespace TripImpl
 {
+    // Lỗi làm lệnh gọi hỏng → gọi lại. Lỗi khác (camera mất tín hiệu, cảnh báo, thông tin…) chỉ ghi log.
+    bool isCallError(const char *code) {
+        static const char *const CALL_ERRS[] = {"SE3-01", "SE3-02", "SE3-03", "AE1-01", "AE1-02", "AE1-03",
+                                                "AE3-03", "AE3-04", "AE3-05", "AW3-02", "BE1-01", "BE2-01",
+                                                "BE2-02", "BE3-03"};
+        for (const char *c : CALL_ERRS) {
+            if (std::strcmp(code, c) == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
     // ---------------- Thang máy ----------------
     bool liftCommand(int8_t param)
     {
@@ -45,10 +58,14 @@ namespace TripImpl
             int n = Lift::errorsSince(err_since, e, 4);
             for (int i = 0; i < n; i++)
             {
+                if (e[i].at_ms > err_since) {
+                    err_since = e[i].at_ms;
+                }
+                if (!isCallError(e[i].code)) {
+                    continue;
+                }
                 std::snprintf(last, sizeof(last), "thang báo %s: %s", e[i].code, Lift::errorText(e[i].code));
                 logf("  ⚠ %s → gọi lại sau %d s", last, LIFT_CALL_RETRY_S);
-                if (e[i].at_ms > err_since)
-                    err_since = e[i].at_ms;
                 next_call = nowMs() + LIFT_CALL_RETRY_S * 1000LL;
             }
             if (!Lift::alive() && nowMs() - lost_logged > 15000)
